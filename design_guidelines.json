@@ -1,0 +1,100 @@
+{
+  "project_name": "LiveLens",
+  "app_type": "Location-based real-time marketplace",
+  "theme_and_archetype": {
+    "theme": "Dark",
+    "archetype": "Archetype 7: Electric & Neon (Tactical Radar Variant)",
+    "vibe": "High-energy, real-time, covert, mission-driven, utilitarian speed."
+  },
+  "color_system": {
+    "backgrounds": {
+      "app": "#050505",
+      "surface": "#121212",
+      "surface_raised": "#1A1A1A"
+    },
+    "brand_primary": "#CCFF00",
+    "brand_secondary": "#00E5FF",
+    "danger_urgent": "#FF2A5F",
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#A0A0A0",
+      "inverse": "#000000"
+    },
+    "borders": "rgba(255, 255, 255, 0.1)",
+    "rules": "Never use pure white backgrounds. Ensure #CCFF00 is used strategically for action triggers and active map pins. Danger (#FF2A5F) exclusively for camera recording and countdowns."
+  },
+  "typography_system": {
+    "fonts": {
+      "heading": "Unbounded",
+      "body": "IBM Plex Sans",
+      "numbers": "Unbounded"
+    },
+    "scales": {
+      "h1": "text-4xl tracking-tighter font-black",
+      "h2": "text-2xl tracking-tight font-bold",
+      "h3": "text-xl font-bold",
+      "body": "text-base font-normal",
+      "label": "text-xs tracking-[0.2em] uppercase font-bold text-[#A0A0A0]"
+    },
+    "rules": "Use Unbounded for all numbers (timers, credits, map distances) to provide a technical/radar feel. IBM Plex Sans for legibility in chat and profiles."
+  },
+  "spacing_and_layout": {
+    "spacing_strategy": "Generous padding. Minimum screen horizontal padding of p-6.",
+    "surfaces": "Embrace The 'Terminal' Look: deep black background, subtle 1px border-white/10, no soft shadows. For modal overlays (Task Incoming), use Glassmorphism (bg-black/80 backdrop-blur-xl)."
+  },
+  "components_guidelines": {
+    "buttons": {
+      "primary": "Solid #CCFF00 bg with black text. Pill-shaped (rounded-full). Heavy font-weight.",
+      "secondary": "Outline with border-white/20 and white text.",
+      "accept_task": "Massive full-width swipeable button or huge tap target pulsing #CCFF00."
+    },
+    "map_radar": {
+      "style": "Dark map tiles. The user is a glowing #CCFF00 dot. The 50m radius is a translucent #CCFF00/20 circle with a dashed border. Tasks are distinct bright markers."
+    },
+    "inputs": {
+      "style": "Solid #121212 background, border-white/20, text-white. Focus state sets border to #CCFF00."
+    },
+    "task_incoming_sheet": {
+      "style": "Full bottom sheet blocking map interaction. Includes massive 15s decreasing progress bar."
+    },
+    "camera_view": {
+      "style": "Pure utilitarian viewfinder. Black borders. Red (#FF2A5F) recording indicator top-center. Watermark overlaid at bottom-right using Unbounded font, 50% opacity."
+    }
+  },
+  "screens": {
+    "auth": "Minimalist dark form. Highlight 'LiveLens' with Unbounded font.",
+    "map_source": "Full-bleed dark map. Floating pill at the bottom for 'Request Photo/Video' CTA.",
+    "task_receiver": "Flashing subtle #FF2A5F vignette. Huge countdown timer.",
+    "chat_delivery": "Message bubbles. High contrast. Photo/video takes full width of chat.",
+    "wallet": "Use Abstract glowing squares background image for the main balance card. Typography-heavy balance display.",
+    "profile": "Bento grid layout for user stats (rating, tasks done). Use Neon Lights image as a subtle header background overlay."
+  },
+  "media_urls": [
+    {
+      "url": "https://images.unsplash.com/photo-1761519269966-8cb088937686?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwxfHxkYXJrJTIwYWJzdHJhY3QlMjBuZW9uJTIwZ2VvbWV0cmljJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3Nzg2ODYyODh8MA&ixlib=rb-4.1.0&q=85",
+      "category": "profile_background",
+      "description": "Neon lights reflected in a framed mirror. Use as hero background in Profile screen with 20% opacity."
+    },
+    {
+      "url": "https://images.unsplash.com/photo-1762009365851-c5b5b1aae3b9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwyfHxkYXJrJTIwYWJzdHJhY3QlMjBuZW9uJTIwZ2VvbWV0cmljJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3Nzg2ODYyODh8MA&ixlib=rb-4.1.0&q=85",
+      "category": "wallet_header_background",
+      "description": "Abstract glowing squares on a dark background. Use for the Wallet balance card with linear gradient overlay."
+    },
+    {
+      "url": "https://images.unsplash.com/photo-1764303017897-16f5009d2bb1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwzfHxkYXJrJTIwYWJzdHJhY3QlMjBuZW9uJTIwZ2VvbWV0cmljJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3Nzg2ODYyODh8MA&ixlib=rb-4.1.0&q=85",
+      "category": "active_tasks_overlay",
+      "description": "Abstract glowing green rectangles. Use with 10% opacity as a background element for active scanning/radar states."
+    }
+  ],
+  "accessibility_and_testing": {
+    "test_ids": "All buttons, inputs, and interactive map pins MUST include data-testid attribute in kebab-case based on role (e.g., data-testid='accept-task-button')."
+  },
+  "instructions_to_main_agent": {
+    "file_extension": "Build strictly using .js files (no .tsx files).",
+    "testing": "Implement robust data-testid attributes everywhere.",
+    "camera_rules": "No gallery access. Live-only custom camera module. Limit videos strictly to 10 seconds.",
+    "payments": "Mock Razorpay top-up flow with timeout simulated delays.",
+    "economy_math": "New users get 100 free credits. Photos: cost 5, earn 3. Videos: cost 10, earn 5.",
+    "styling": "Use standard React Native StyleSheet or NativeWind/Tailwind. Respect layout spacing."
+  }
+}
