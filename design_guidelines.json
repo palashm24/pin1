@@ -1,100 +1,96 @@
 {
-  "project_name": "LiveLens",
-  "app_type": "Location-based real-time marketplace",
-  "theme_and_archetype": {
-    "theme": "Dark",
-    "archetype": "Archetype 7: Electric & Neon (Tactical Radar Variant)",
-    "vibe": "High-energy, real-time, covert, mission-driven, utilitarian speed."
+  "theme": "Dark",
+  "archetype": "5 (Jewel & Luxury / Swiss & High-Contrast Hybrid)",
+  "emotional_tone": "Premium, Professional, Business-class, Trustworthy, Exclusive",
+  "colors": {
+    "background_base": "#0A0B10",
+    "background_surface": "#13151F",
+    "background_elevated": "#1A1D27",
+    "primary": "#2563EB",
+    "primary_hover": "#3B82F6",
+    "secondary_gold": "#D4AF37",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A1A1AA",
+    "border_subtle": "rgba(255, 255, 255, 0.1)",
+    "success_emerald": "#10B981",
+    "danger_coral": "#EF4444"
   },
-  "color_system": {
-    "backgrounds": {
-      "app": "#050505",
-      "surface": "#121212",
-      "surface_raised": "#1A1A1A"
-    },
-    "brand_primary": "#CCFF00",
-    "brand_secondary": "#00E5FF",
-    "danger_urgent": "#FF2A5F",
-    "text": {
-      "primary": "#FFFFFF",
-      "secondary": "#A0A0A0",
-      "inverse": "#000000"
-    },
-    "borders": "rgba(255, 255, 255, 0.1)",
-    "rules": "Never use pure white backgrounds. Ensure #CCFF00 is used strategically for action triggers and active map pins. Danger (#FF2A5F) exclusively for camera recording and countdowns."
-  },
-  "typography_system": {
-    "fonts": {
-      "heading": "Unbounded",
-      "body": "IBM Plex Sans",
-      "numbers": "Unbounded"
-    },
-    "scales": {
-      "h1": "text-4xl tracking-tighter font-black",
-      "h2": "text-2xl tracking-tight font-bold",
-      "h3": "text-xl font-bold",
-      "body": "text-base font-normal",
-      "label": "text-xs tracking-[0.2em] uppercase font-bold text-[#A0A0A0]"
-    },
-    "rules": "Use Unbounded for all numbers (timers, credits, map distances) to provide a technical/radar feel. IBM Plex Sans for legibility in chat and profiles."
+  "typography": {
+    "font_family_heading": "Cabinet Grotesk, Inter, system-ui",
+    "font_family_body": "Inter, SF Pro, system-ui",
+    "h1": "text-4xl sm:text-5xl font-semibold tracking-tight",
+    "h2": "text-2xl sm:text-3xl font-medium tracking-tight",
+    "h3": "text-xl font-medium",
+    "body": "text-base leading-relaxed text-gray-300",
+    "label": "text-xs uppercase tracking-widest text-gray-400 font-semibold"
   },
   "spacing_and_layout": {
-    "spacing_strategy": "Generous padding. Minimum screen horizontal padding of p-6.",
-    "surfaces": "Embrace The 'Terminal' Look: deep black background, subtle 1px border-white/10, no soft shadows. For modal overlays (Task Incoming), use Glassmorphism (bg-black/80 backdrop-blur-xl)."
+    "general": "Generous spacing. Use p-6 to p-8 for containers. Mobile-first design principles.",
+    "border_radius": "rounded-2xl for main cards, rounded-full for buttons/avatars to feel premium",
+    "grid": "Bento-style grids for dashboard/stats, dense but with optical breathing room."
   },
-  "components_guidelines": {
-    "buttons": {
-      "primary": "Solid #CCFF00 bg with black text. Pill-shaped (rounded-full). Heavy font-weight.",
-      "secondary": "Outline with border-white/20 and white text.",
-      "accept_task": "Massive full-width swipeable button or huge tap target pulsing #CCFF00."
+  "surfaces_and_glassmorphism": {
+    "cards": "Use background_surface with 1px border_subtle. No heavy drop shadows, use subtle inner glow or drop-shadow-sm.",
+    "glass_panels": "Apply backdrop-blur-xl with bg-[#13151F]/70 and 1px solid rgba(255,255,255,0.08).",
+    "buttons": "Primary: Solid #2563EB with text-white. Secondary: Transparent with border_subtle and text-white."
+  },
+  "motion_and_animations": {
+    "library": "react-native-reanimated v4",
+    "transitions": "Smooth screen transitions (fade and slide up).",
+    "interactions": "Button press feedback (scale down to 0.95), staggered list reveals (delay: index * 100ms) for feed items.",
+    "hero": "Parallax effect on map or hero cards on scroll.",
+    "custom": "Countdown pulse effect (scale 1 to 1.05 and opacity pulse) for active tasks, rating star fill animations with spring effect."
+  },
+  "icons_and_assets": {
+    "library": "lucide-react-native or @expo/vector-icons (Feather/Phosphor)",
+    "style": "Crisp, thin lines. Monotone white/gray or primary color."
+  },
+  "images": {
+    "avatar_placeholder": {
+      "url": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzN8MHwxfHNlYXJjaHwyfHxwcm9mZXNzaW9uYWwlMjBwb3J0cmFpdCUyMGhlYWRzaG90fGVufDB8fHx8MTc3ODczOTU5Mnww&ixlib=rb-4.1.0&q=85",
+      "description": "Professional male headshot for user profile avatar fallback",
+      "category": "Avatar"
     },
-    "map_radar": {
-      "style": "Dark map tiles. The user is a glowing #CCFF00 dot. The 50m radius is a translucent #CCFF00/20 circle with a dashed border. Tasks are distinct bright markers."
+    "avatar_placeholder_female": {
+      "url": "https://images.unsplash.com/photo-1506863530036-1efeddceb993?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzN8MHwxfHNlYXJjaHwzfHxwcm9mZXNzaW9uYWwlMjBwb3J0cmFpdCUyMGhlYWRzaG90fGVufDB8fHx8MTc3ODczOTU5Mnww&ixlib=rb-4.1.0&q=85",
+      "description": "Professional female headshot for user profile avatar fallback",
+      "category": "Avatar"
     },
-    "inputs": {
-      "style": "Solid #121212 background, border-white/20, text-white. Focus state sets border to #CCFF00."
-    },
-    "task_incoming_sheet": {
-      "style": "Full bottom sheet blocking map interaction. Includes massive 15s decreasing progress bar."
-    },
-    "camera_view": {
-      "style": "Pure utilitarian viewfinder. Black borders. Red (#FF2A5F) recording indicator top-center. Watermark overlaid at bottom-right using Unbounded font, 50% opacity."
+    "map_fallback": {
+      "url": "https://images.unsplash.com/photo-1544411047-c491e34a24e0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTN8MHwxfHNlYXJjaHwxfHxkYXJrJTIwbW9kZSUyMGNpdHklMjBtYXAlMjBuYXZpZ2F0aW9ufGVufDB8fHx8MTc3ODczOTU5N3ww&ixlib=rb-4.1.0&q=85",
+      "description": "Dark mode aerial city view for map placeholder when native map is loading",
+      "category": "Background"
     }
   },
-  "screens": {
-    "auth": "Minimalist dark form. Highlight 'LiveLens' with Unbounded font.",
-    "map_source": "Full-bleed dark map. Floating pill at the bottom for 'Request Photo/Video' CTA.",
-    "task_receiver": "Flashing subtle #FF2A5F vignette. Huge countdown timer.",
-    "chat_delivery": "Message bubbles. High contrast. Photo/video takes full width of chat.",
-    "wallet": "Use Abstract glowing squares background image for the main balance card. Typography-heavy balance display.",
-    "profile": "Bento grid layout for user stats (rating, tasks done). Use Neon Lights image as a subtle header background overlay."
-  },
-  "media_urls": [
-    {
-      "url": "https://images.unsplash.com/photo-1761519269966-8cb088937686?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwxfHxkYXJrJTIwYWJzdHJhY3QlMjBuZW9uJTIwZ2VvbWV0cmljJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3Nzg2ODYyODh8MA&ixlib=rb-4.1.0&q=85",
-      "category": "profile_background",
-      "description": "Neon lights reflected in a framed mirror. Use as hero background in Profile screen with 20% opacity."
+  "components_instructions": {
+    "auth_screens": {
+      "files": ["login.js", "signup.js"],
+      "instructions": "Use 'Glass_panels' aesthetic. Dark background, center-aligned clean form. Use primary color for CTA. Keep data-testid='login-submit-button', 'signup-submit-button'. Subtle entrance animation."
     },
-    {
-      "url": "https://images.unsplash.com/photo-1762009365851-c5b5b1aae3b9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwyfHxkYXJrJTIwYWJzdHJhY3QlMjBuZW9uJTIwZ2VvbWV0cmljJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3Nzg2ODYyODh8MA&ixlib=rb-4.1.0&q=85",
-      "category": "wallet_header_background",
-      "description": "Abstract glowing squares on a dark background. Use for the Wallet balance card with linear gradient overlay."
+    "tabs_map": {
+      "files": ["map.js"],
+      "instructions": "Full screen native map with dark styling map-JSON (if supported) or fallback map image. Floating action buttons or bottom sheet with blur (glassmorphism) for dropped pins. Retain data-testids."
     },
-    {
-      "url": "https://images.unsplash.com/photo-1764303017897-16f5009d2bb1?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwzfHxkYXJrJTIwYWJzdHJhY3QlMjBuZW9uJTIwZ2VvbWV0cmljJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3Nzg2ODYyODh8MA&ixlib=rb-4.1.0&q=85",
-      "category": "active_tasks_overlay",
-      "description": "Abstract glowing green rectangles. Use with 10% opacity as a background element for active scanning/radar states."
+    "tabs_feed": {
+      "files": ["feed.js"],
+      "instructions": "Tabs for incoming/mine/active. Use staggered list reveals (Reanimated). Task cards should be 'cards' surface with 'border_subtle'. Countdown should use text-primary or secondary_gold with a pulse animation. Keep data-testids."
+    },
+    "tabs_wallet": {
+      "files": ["wallet.js"],
+      "instructions": "Balance hero card should feel premium (use subtle gradient of dark navy to charcoal, or a subtle gold accent border). Top-up buttons as clean rounded-xl bordered items. History list below."
+    },
+    "tabs_profile": {
+      "files": ["profile.js"],
+      "instructions": "Avatar top center. Use bento-style grid for stats (completed, rating, etc.). Availability switch matching primary color. High contrast, clean layout."
+    },
+    "modals": {
+      "files": ["request-create.js", "camera.js", "task/[id].js"],
+      "instructions": "Use slide-up modals with glassmorphism backgrounds. Camera should keep watermark but tint it to pure white with opacity or secondary_gold instead of neon. Task details should have clear hierarchy and spring-animated star ratings."
     }
-  ],
-  "accessibility_and_testing": {
-    "test_ids": "All buttons, inputs, and interactive map pins MUST include data-testid attribute in kebab-case based on role (e.g., data-testid='accept-task-button')."
   },
-  "instructions_to_main_agent": {
-    "file_extension": "Build strictly using .js files (no .tsx files).",
-    "testing": "Implement robust data-testid attributes everywhere.",
-    "camera_rules": "No gallery access. Live-only custom camera module. Limit videos strictly to 10 seconds.",
-    "payments": "Mock Razorpay top-up flow with timeout simulated delays.",
-    "economy_math": "New users get 100 free credits. Photos: cost 5, earn 3. Videos: cost 10, earn 5.",
-    "styling": "Use standard React Native StyleSheet or NativeWind/Tailwind. Respect layout spacing."
+  "global_rules": {
+    "mobile_first": "Ensure all touch targets are at least 44pt (min-h-[44px], min-w-[44px]). Use SafeAreaView and KeyboardAvoidingView.",
+    "testids": "PRESERVE ALL existing data-testids (e.g., login-submit-button, accept-task-button, request-cta-button). Add them to any new interactive elements.",
+    "file_type_override": "Ensure instructions are applied to .js files (not .tsx) as per the critical rules provided by the prompt."
   }
 }
