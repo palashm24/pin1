@@ -41,7 +41,7 @@ export default function Signup() {
             <Text style={[s.label, { marginTop: 20 }]}>PASSWORD</Text>
             <TextInput testID="signup-password-input" value={p} onChangeText={setP} secureTextEntry placeholder="min 6 chars" placeholderTextColor="#555" style={s.input} />
             <TouchableOpacity testID="signup-submit-button" style={s.btn} onPress={onSubmit} disabled={loading}>
-              {loading ? <ActivityIndicator color="#000" /> : <Text style={s.btnText}>CREATE ACCOUNT</Text>}
+              {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.btnText}>CREATE ACCOUNT</Text>}
             </TouchableOpacity>
             <Link href="/(auth)/login" asChild>
               <TouchableOpacity testID="go-to-login-link" style={{ marginTop: 20, alignItems: 'center' }}>
@@ -65,5 +65,5 @@ const s = StyleSheet.create({
   label: { color: C.textMuted, fontSize: 11, letterSpacing: 2, fontWeight: '700' },
   input: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.borderStrong, color: C.text, padding: 14, borderRadius: 10, marginTop: 8, fontSize: 16 },
   btn: { backgroundColor: C.primary, padding: 16, borderRadius: 999, marginTop: 32, alignItems: 'center' },
-  btnText: { color: '#000', fontWeight: '900', letterSpacing: 1 },
+  btnText: { color: '#FFFFFF', fontWeight: '900', letterSpacing: 1 },
 });

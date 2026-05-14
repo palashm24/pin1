@@ -62,7 +62,7 @@ export default function MapScreen() {
       <View style={s.footer}>
         <Text style={s.hint}>{pin ? 'Tap map to move pin · 50m radius' : 'Tap anywhere on map'}</Text>
         <TouchableOpacity testID="request-cta-button" style={s.cta} onPress={onRequest}>
-          <Ionicons name="camera" size={20} color="#000" />
+          <Ionicons name="camera" size={20} color="#FFFFFF" />
           <Text style={s.ctaText}>REQUEST LIVE CAPTURE</Text>
         </TouchableOpacity>
       </View>
@@ -81,5 +81,5 @@ const s = StyleSheet.create({
   footer: { padding: 16, backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.border },
   hint: { color: C.textMuted, fontSize: 11, letterSpacing: 1, marginBottom: 12, textAlign: 'center' },
   cta: { backgroundColor: C.primary, padding: 16, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  ctaText: { color: '#000', fontWeight: '900', letterSpacing: 1 },
+  ctaText: { color: '#FFFFFF', fontWeight: '900', letterSpacing: 1 },
 });

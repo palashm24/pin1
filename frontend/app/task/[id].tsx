@@ -6,6 +6,35 @@ import { C } from '../../src/theme';
 import api from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeIn, useSharedValue, useAnimatedStyle, withSpring, withRepeat, withSequence, withTiming, Easing } from 'react-native-reanimated';
+
+function PulseTimer({ children }: { children: React.ReactNode }) {
+  const scale = useSharedValue(1);
+  const opacity = useSharedValue(1);
+  useEffect(() => {
+    scale.value = withRepeat(withSequence(withTiming(1.06, { duration: 700, easing: Easing.inOut(Easing.ease) }), withTiming(1, { duration: 700, easing: Easing.inOut(Easing.ease) })), -1, false);
+    opacity.value = withRepeat(withSequence(withTiming(0.75, { duration: 700 }), withTiming(1, { duration: 700 })), -1, false);
+  }, []);
+  const a = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }], opacity: opacity.value }));
+  return <Animated.View style={a}>{children}</Animated.View>;
+}
+
+function AnimatedStar({ filled, onPress, testID }: { filled: boolean; onPress: () => void; testID: string }) {
+  const scale = useSharedValue(1);
+  useEffect(() => {
+    if (filled) {
+      scale.value = withSequence(withSpring(1.4, { damping: 6, stiffness: 240 }), withSpring(1, { damping: 10, stiffness: 200 }));
+    }
+  }, [filled]);
+  const a = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <TouchableOpacity testID={testID} onPress={onPress}>
+      <Animated.View style={a}>
+        <Ionicons name={filled ? 'star' : 'star-outline'} size={40} color={filled ? C.gold : C.textMuted} />
+      </Animated.View>
+    </TouchableOpacity>
+  );
+}
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -83,7 +112,9 @@ export default function TaskDetail() {
         {isCandidate && r.status === 'pending' && (
           <View style={s.incomingCard}>
             <Text style={s.incomingLabel}>INCOMING TASK</Text>
-            <Text style={s.bigTimer} testID="task-countdown">{countdown}s</Text>
+            <PulseTimer>
+              <Text style={s.bigTimer} testID="task-countdown">{countdown}s</Text>
+            </PulseTimer>
             <Text style={s.incomingSub}>respond before tier expands</Text>
             <View style={s.mediaTypeBig}>
               <Ionicons name={r.media_type === 'video' ? 'videocam' : 'camera'} size={48} color={C.primary} />
@@ -141,11 +172,9 @@ export default function TaskDetail() {
             {isSource && (
               <View style={s.ratingBox}>
                 <Text style={s.section}>RATE THE AGENT</Text>
-                <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginVertical: 12 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginVertical: 14 }}>
                   {[1, 2, 3, 4, 5].map(n => (
-                    <TouchableOpacity key={n} testID={`star-${n}`} onPress={() => setStars(n)}>
-                      <Ionicons name={n <= stars ? 'star' : 'star-outline'} size={36} color={C.primary} />
-                    </TouchableOpacity>
+                    <AnimatedStar key={n} testID={`star-${n}`} filled={n <= stars} onPress={() => setStars(n)} />
                   ))}
                 </View>
                 <TouchableOpacity testID="submit-rating-button" style={s.acceptBtn} onPress={rate}>
@@ -180,7 +209,7 @@ const s = StyleSheet.create({
   mediaTypeBig: { marginTop: 24, padding: 24, alignItems: 'center', backgroundColor: C.surface, borderRadius: 14, width: '100%' },
   note: { color: C.text, fontStyle: 'italic', marginTop: 16, fontSize: 16, textAlign: 'center' },
   acceptBtn: { backgroundColor: C.primary, padding: 16, borderRadius: 999, alignItems: 'center', marginTop: 20, alignSelf: 'stretch' },
-  acceptText: { color: '#000', fontWeight: '900', letterSpacing: 1.5 },
+  acceptText: { color: '#FFFFFF', fontWeight: '900', letterSpacing: 1.5 },
   actionCard: { padding: 32, backgroundColor: C.surface, borderRadius: 20, alignItems: 'center', borderWidth: 1, borderColor: C.border },
   h2: { color: C.text, fontSize: 18, fontWeight: '900', letterSpacing: 1, marginTop: 12 },
   muted: { color: C.textMuted, fontSize: 13, marginTop: 8, textAlign: 'center' },

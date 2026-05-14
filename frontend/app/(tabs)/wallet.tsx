@@ -6,6 +6,7 @@ import { C } from '../../src/theme';
 import api from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 const PACKAGES: { id: '50' | '200' | '500'; credits: number; price: string; tag?: string }[] = [
   { id: '50', credits: 50, price: '₹49' },
@@ -48,10 +49,11 @@ export default function Wallet() {
         keyExtractor={(t) => t.id}
         ListHeaderComponent={
           <View>
+            <Animated.View entering={FadeInDown.duration(500)}>
             <ImageBackground
               source={{ uri: 'https://images.unsplash.com/photo-1762009365851-c5b5b1aae3b9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwyfHxkYXJrJTIwYWJzdHJhY3QlMjBuZW9uJTIwZ2VvbWV0cmljJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3Nzg2ODYyODh8MA&ixlib=rb-4.1.0&q=85' }}
               style={s.heroBg}
-              imageStyle={{ opacity: 0.4, borderRadius: 20 }}
+              imageStyle={{ opacity: 0.25, borderRadius: 22 }}
             >
               <View style={s.hero}>
                 <Text style={s.heroLabel}>BALANCE</Text>
@@ -59,9 +61,10 @@ export default function Wallet() {
                 <Text style={s.heroSub}>CREDITS</Text>
               </View>
             </ImageBackground>
+            </Animated.View>
 
-            <Text style={s.section}>TOP UP</Text>
-            <View style={s.pkgs}>
+            <Animated.Text entering={FadeInUp.delay(150).duration(500)} style={s.section}>TOP UP</Animated.Text>
+            <Animated.View entering={FadeInUp.delay(200).duration(500)} style={s.pkgs}>
               {PACKAGES.map(p => (
                 <TouchableOpacity key={p.id} testID={`topup-package-${p.id}`} style={s.pkg} onPress={() => buy(p.id)} disabled={busy !== null}>
                   {p.tag && <Text style={s.pkgTag}>{p.tag}</Text>}
@@ -70,7 +73,7 @@ export default function Wallet() {
                   <Text style={s.pkgPrice}>{busy === p.id ? '...' : p.price}</Text>
                 </TouchableOpacity>
               ))}
-            </View>
+            </Animated.View>
             <Text style={{ color: C.textMuted, fontSize: 10, letterSpacing: 1, marginTop: 8, paddingHorizontal: 16 }}>
               * Razorpay integration is MOCKED in this build
             </Text>

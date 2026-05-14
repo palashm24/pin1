@@ -81,7 +81,7 @@ export default function RequestCreate() {
         </View>
 
         <TouchableOpacity testID="send-request-button" style={s.cta} onPress={submit} disabled={busy}>
-          {busy ? <ActivityIndicator color="#000" /> : <Text style={s.ctaText}>DISPATCH REQUEST</Text>}
+          {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.ctaText}>DISPATCH REQUEST</Text>}
         </TouchableOpacity>
         <Text style={{ color: C.textMuted, fontSize: 11, textAlign: 'center', marginTop: 12 }}>
           {cost} credits held in escrow · released on accept
@@ -107,5 +107,5 @@ const s = StyleSheet.create({
   sumLabel: { color: C.textMuted },
   sumVal: { color: C.text, fontWeight: '900' },
   cta: { backgroundColor: C.primary, padding: 16, borderRadius: 999, alignItems: 'center', marginTop: 24 },
-  ctaText: { color: '#000', fontWeight: '900', letterSpacing: 1 },
+  ctaText: { color: '#FFFFFF', fontWeight: '900', letterSpacing: 1 },
 });

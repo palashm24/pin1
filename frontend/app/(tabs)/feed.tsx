@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 import api from '../../src/api';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
 type Req = any;
 
@@ -35,9 +36,10 @@ export default function Feed() {
     }
   };
 
-  const renderItem = ({ item }: { item: Req }) => {
+  const renderItem = ({ item, index }: { item: Req; index: number }) => {
     const age = (Date.now() - new Date(item.created_at).getTime()) / 1000;
     return (
+      <Animated.View entering={FadeInDown.delay(index * 70).duration(380).springify().damping(16)}>
       <TouchableOpacity
         testID={`feed-item-${item.id}`}
         style={s.card}
@@ -62,6 +64,7 @@ export default function Feed() {
           </TouchableOpacity>
         )}
       </TouchableOpacity>
+      </Animated.View>
     );
   };
 
@@ -106,5 +109,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   meta: { color: C.textMuted, fontSize: 12 },
   acceptBtn: { backgroundColor: C.primary, padding: 12, borderRadius: 999, alignItems: 'center', marginTop: 8 },
-  acceptText: { color: '#000', fontWeight: '900', letterSpacing: 1 },
+  acceptText: { color: '#FFFFFF', fontWeight: '900', letterSpacing: 1 },
 });

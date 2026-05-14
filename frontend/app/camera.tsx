@@ -73,7 +73,7 @@ export default function Camera() {
     return (
       <View style={s.center}>
         <Text style={{ color: C.text, marginBottom: 16 }}>Camera permission required</Text>
-        <TouchableOpacity style={s.permBtn} onPress={requestCam}><Text style={{ color: '#000', fontWeight: '800' }}>GRANT ACCESS</Text></TouchableOpacity>
+        <TouchableOpacity style={s.permBtn} onPress={requestCam}><Text style={{ color: '#FFFFFF', fontWeight: '800' }}>GRANT ACCESS</Text></TouchableOpacity>
       </View>
     );
   }
@@ -96,7 +96,7 @@ export default function Camera() {
             <Text style={{ color: C.text, fontWeight: '700' }}>RETAKE</Text>
           </TouchableOpacity>
           <TouchableOpacity testID="send-media-button" style={s.sendBtn} onPress={send} disabled={sending}>
-            {sending ? <ActivityIndicator color="#000" /> : <><Ionicons name="send" size={18} color="#000" /><Text style={{ color: '#000', fontWeight: '900' }}>SEND</Text></>}
+            {sending ? <ActivityIndicator color="#FFFFFF" /> : <><Ionicons name="send" size={18} color="#FFFFFF" /><Text style={{ color: '#FFFFFF', fontWeight: '900' }}>SEND</Text></>}
           </TouchableOpacity>
         </View>
       </View>

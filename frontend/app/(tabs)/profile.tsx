@@ -62,7 +62,7 @@ export default function Profile() {
             value={user?.available ?? false}
             onValueChange={toggle}
             trackColor={{ true: C.primary, false: '#333' }}
-            thumbColor="#000"
+            thumbColor="#FFFFFF"
           />
         </View>
 
@@ -79,7 +79,7 @@ const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
   header: { padding: 32, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.border },
   avatar: { width: 84, height: 84, borderRadius: 999, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#000', fontSize: 36, fontWeight: '900' },
+  avatarText: { color: '#FFFFFF', fontSize: 36, fontWeight: '900' },
   username: { color: C.text, fontSize: 24, fontWeight: '900', marginTop: 16, letterSpacing: -0.5 },
   id: { color: C.textMuted, fontSize: 10, letterSpacing: 2, marginTop: 4 },
   content: { padding: 16 },
