@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { View, Text, Switch, TouchableOpacity, StyleSheet, ImageBackground } from 'react-native';
+import { View, Text, Switch, TouchableOpacity, StyleSheet } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
@@ -25,15 +25,11 @@ export default function Profile() {
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>
-      <ImageBackground
-        source={{ uri: 'https://images.unsplash.com/photo-1761519269966-8cb088937686?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwxfHxkYXJrJTIwYWJzdHJhY3QlMjBuZW9uJTIwZ2VvbWV0cmljJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3Nzg2ODYyODh8MA&ixlib=rb-4.1.0&q=85' }}
-        style={s.header}
-        imageStyle={{ opacity: 0.2 }}
-      >
+      <View style={s.header}>
         <View style={s.avatar}><Text style={s.avatarText}>{user?.username?.[0]?.toUpperCase()}</Text></View>
         <Text style={s.username} testID="profile-username">{user?.username}</Text>
         <Text style={s.id}>ANONYMOUS · ID {user?.id?.slice(0, 8)}</Text>
-      </ImageBackground>
+      </View>
 
       <View style={s.content}>
         <View style={s.bento}>
@@ -67,8 +63,8 @@ export default function Profile() {
         </View>
 
         <TouchableOpacity testID="logout-button" style={s.logout} onPress={onLogout}>
-          <Ionicons name="log-out-outline" size={18} color={C.danger} />
-          <Text style={{ color: C.danger, fontWeight: '800', letterSpacing: 1 }}>SIGN OUT</Text>
+          <Ionicons name="log-out-outline" size={18} color={C.secondary} />
+          <Text style={{ color: C.secondary, fontWeight: '800', letterSpacing: 1 }}>SIGN OUT</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -77,7 +73,7 @@ export default function Profile() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
-  header: { padding: 32, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.border },
+  header: { padding: 32, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: C.primarySoft },
   avatar: { width: 84, height: 84, borderRadius: 999, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#FFFFFF', fontSize: 36, fontWeight: '900' },
   username: { color: C.text, fontSize: 24, fontWeight: '900', marginTop: 16, letterSpacing: -0.5 },
@@ -90,5 +86,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, marginBottom: 12 },
   rowTitle: { color: C.text, fontWeight: '800', fontSize: 13, letterSpacing: 1 },
   rowSub: { color: C.textMuted, fontSize: 11, marginTop: 4 },
-  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.danger, marginTop: 24 },
+  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.secondary, marginTop: 24 },
 });

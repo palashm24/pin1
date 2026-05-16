@@ -49,18 +49,10 @@ export default function Wallet() {
         keyExtractor={(t) => t.id}
         ListHeaderComponent={
           <View>
-            <Animated.View entering={FadeInDown.duration(500)}>
-            <ImageBackground
-              source={{ uri: 'https://images.unsplash.com/photo-1762009365851-c5b5b1aae3b9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDQ2NDF8MHwxfHNlYXJjaHwyfHxkYXJrJTIwYWJzdHJhY3QlMjBuZW9uJTIwZ2VvbWV0cmljJTIwYmFja2dyb3VuZHxlbnwwfHx8fDE3Nzg2ODYyODh8MA&ixlib=rb-4.1.0&q=85' }}
-              style={s.heroBg}
-              imageStyle={{ opacity: 0.25, borderRadius: 22 }}
-            >
-              <View style={s.hero}>
-                <Text style={s.heroLabel}>BALANCE</Text>
-                <Text style={s.balance} testID="wallet-balance-value">{user?.credits ?? 0}</Text>
-                <Text style={s.heroSub}>CREDITS</Text>
-              </View>
-            </ImageBackground>
+            <Animated.View entering={FadeInDown.duration(500)} style={s.hero}>
+              <Text style={s.heroLabel}>BALANCE</Text>
+              <Text style={s.balance} testID="wallet-balance-value">{user?.credits ?? 0}</Text>
+              <Text style={s.heroSub}>CREDITS AVAILABLE</Text>
             </Animated.View>
 
             <Animated.Text entering={FadeInUp.delay(150).duration(500)} style={s.section}>TOP UP</Animated.Text>
@@ -101,11 +93,10 @@ export default function Wallet() {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
-  heroBg: { height: 180, borderRadius: 20, overflow: 'hidden' },
-  hero: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(5,5,5,0.5)' },
-  heroLabel: { color: C.primary, fontSize: 11, letterSpacing: 3, fontWeight: '800' },
-  balance: { color: C.text, fontSize: 72, fontWeight: '900', letterSpacing: -3, marginTop: 8 },
-  heroSub: { color: C.textMuted, fontSize: 12, letterSpacing: 2 },
+  hero: { padding: 28, justifyContent: 'center', alignItems: 'center', backgroundColor: C.primary, borderRadius: 22 },
+  heroLabel: { color: 'rgba(255,255,255,0.85)', fontSize: 11, letterSpacing: 3, fontWeight: '700' },
+  balance: { color: '#FFFFFF', fontSize: 76, fontWeight: '800', letterSpacing: -3, marginTop: 6 },
+  heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 11, letterSpacing: 2, marginTop: 4 },
   section: { color: C.textMuted, fontSize: 11, letterSpacing: 2, fontWeight: '800', marginTop: 24, marginBottom: 12 },
   pkgs: { flexDirection: 'row', gap: 10 },
   pkg: { flex: 1, padding: 14, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, alignItems: 'center' },

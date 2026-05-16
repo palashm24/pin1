@@ -72,7 +72,7 @@ export default function Camera() {
   if (!camPerm?.granted) {
     return (
       <View style={s.center}>
-        <Text style={{ color: C.text, marginBottom: 16 }}>Camera permission required</Text>
+        <Text style={{ color: '#FFFFFF', marginBottom: 16 }}>Camera permission required</Text>
         <TouchableOpacity style={s.permBtn} onPress={requestCam}><Text style={{ color: '#FFFFFF', fontWeight: '800' }}>GRANT ACCESS</Text></TouchableOpacity>
       </View>
     );
@@ -92,8 +92,8 @@ export default function Camera() {
         <View style={s.watermark}><Text style={s.watermarkText}>LIVELENS · {new Date().toLocaleTimeString()}</Text></View>
         <View style={s.previewActions}>
           <TouchableOpacity style={s.retake} onPress={() => { setPreview(null); setTimer(0); }}>
-            <Ionicons name="refresh" size={20} color={C.text} />
-            <Text style={{ color: C.text, fontWeight: '700' }}>RETAKE</Text>
+            <Ionicons name="refresh" size={20} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>RETAKE</Text>
           </TouchableOpacity>
           <TouchableOpacity testID="send-media-button" style={s.sendBtn} onPress={send} disabled={sending}>
             {sending ? <ActivityIndicator color="#FFFFFF" /> : <><Ionicons name="send" size={18} color="#FFFFFF" /><Text style={{ color: '#FFFFFF', fontWeight: '900' }}>SEND</Text></>}
@@ -108,7 +108,7 @@ export default function Camera() {
       <CameraView ref={camRef} style={s.camera} mode={type === 'video' ? 'video' : 'picture'}>
         <View style={s.topBar}>
           <TouchableOpacity onPress={() => router.back()}>
-            <Ionicons name="close" size={28} color={C.text} />
+            <Ionicons name="close" size={28} color="#FFFFFF" />
           </TouchableOpacity>
           {recording && (
             <View style={s.recPill}>
@@ -155,7 +155,7 @@ const s = StyleSheet.create({
   hint: { color: '#fff', marginTop: 12, letterSpacing: 1, fontSize: 11, fontWeight: '700' },
   watermark: { position: 'absolute', bottom: 140, right: 16, backgroundColor: 'rgba(0,0,0,0.5)', padding: 6, borderRadius: 4 },
   watermarkText: { color: '#fff', fontSize: 10, opacity: 0.7, letterSpacing: 1, fontWeight: '700' },
-  center: { flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  center: { flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 24 },
   permBtn: { backgroundColor: C.primary, padding: 14, borderRadius: 999, paddingHorizontal: 28 },
   previewWrap: { flex: 1, backgroundColor: '#000' },
   previewImg: { flex: 1 },

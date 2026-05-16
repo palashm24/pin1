@@ -14,7 +14,7 @@ export type LiveLensMapProps = {
 
 export default function LiveLensMap({ pin, onPress, style }: LiveLensMapProps) {
   return (
-    <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#0a0a0a' }]} testID="livelens-map-fallback">
+    <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#F5F7FA' }]} testID="livelens-map-fallback">
       <Ionicons name="locate" size={48} color={C.primary} />
       <Text style={{ color: C.text, marginTop: 12, fontWeight: '800', letterSpacing: 1 }}>RADAR · NATIVE ONLY</Text>
       <Text style={{ color: C.textMuted, marginTop: 6, fontSize: 12 }}>Open in Expo Go on a phone for live map</Text>
