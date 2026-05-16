@@ -89,7 +89,7 @@ export default function Camera() {
             <Text style={{ color: C.text, marginTop: 8 }}>Video recorded · {timer}s</Text>
           </View>
         )}
-        <View style={s.watermark}><Text style={s.watermarkText}>LIVELENS · {new Date().toLocaleTimeString()}</Text></View>
+        <View style={s.watermark}><Text style={s.watermarkText}>pin1 · {new Date().toLocaleTimeString()}</Text></View>
         <View style={s.previewActions}>
           <TouchableOpacity style={s.retake} onPress={() => { setPreview(null); setTimer(0); }}>
             <Ionicons name="refresh" size={20} color="#FFFFFF" />
@@ -119,7 +119,7 @@ export default function Camera() {
           <View style={{ width: 28 }} />
         </View>
 
-        <View style={s.watermark}><Text style={s.watermarkText}>LIVELENS · LIVE</Text></View>
+        <View style={s.watermark}><Text style={s.watermarkText}>pin1 · LIVE</Text></View>
 
         <View style={s.bottomBar}>
           {type === 'photo' ? (

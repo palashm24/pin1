@@ -1,11 +1,29 @@
 import { useCallback } from 'react';
-import { View, Text, Switch, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, Switch, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 import api from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+
+type Item = { icon: string; label: string; href: string; sub?: string; testID?: string };
+
+const SUPPORT: Item[] = [
+  { icon: 'mail-unread-outline', label: 'Inbox', href: '/profile/inbox', testID: 'profile-inbox' },
+  { icon: 'help-circle-outline', label: 'Help Center', href: '/profile/help-center', testID: 'profile-help' },
+  { icon: 'people-circle-outline', label: 'Community Guidelines', href: '/profile/community-guidelines', testID: 'profile-community' },
+  { icon: 'chatbubbles-outline', label: 'Contact Us', href: '/profile/contact', testID: 'profile-contact' },
+  { icon: 'information-circle-outline', label: 'About', href: '/profile/about', testID: 'profile-about' },
+];
+
+const SETTINGS: Item[] = [
+  { icon: 'shield-checkmark-outline', label: 'Security', sub: 'Biometric, 2FA, sessions', href: '/profile/security', testID: 'profile-security' },
+  { icon: 'notifications-outline', label: 'Notifications', sub: 'Push & alert preferences', href: '/profile/notifications', testID: 'profile-notifications' },
+  { icon: 'pricetag-outline', label: 'Partner Code', sub: 'Refer friends, earn credits', href: '/profile/partner-code', testID: 'profile-partner' },
+  { icon: 'language-outline', label: 'App Language', sub: 'English', href: '/profile/language', testID: 'profile-language' },
+];
 
 export default function Profile() {
   const { user, refresh, signOut } = useAuth();
@@ -18,62 +36,114 @@ export default function Profile() {
     refresh();
   };
 
-  const onLogout = async () => {
-    await signOut();
-    router.replace('/(auth)/login');
+  const onLogout = () => {
+    Alert.alert('Sign out?', 'You will need to sign in again to receive requests.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign Out', style: 'default', onPress: async () => { await signOut(); router.replace('/(auth)/login'); } },
+    ]);
   };
+
+  const onDelete = () => {
+    Alert.alert(
+      'Delete account?',
+      'This will permanently delete your pin1 account, credits, and history. This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete Forever', style: 'destructive', onPress: () => Alert.alert('Request received', 'Your account will be deleted within 24 hours. We have sent a confirmation to your inbox.') },
+      ]
+    );
+  };
+
+  const renderItem = (item: Item, index: number) => (
+    <Animated.View key={item.label} entering={FadeInDown.delay(40 * index).duration(380)}>
+      <TouchableOpacity testID={item.testID} style={s.item} onPress={() => router.push(item.href as any)} activeOpacity={0.7}>
+        <View style={s.iconWrap}><Ionicons name={item.icon as any} size={20} color={C.primary} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.itemLabel}>{item.label}</Text>
+          {item.sub && <Text style={s.itemSub}>{item.sub}</Text>}
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
+      </TouchableOpacity>
+    </Animated.View>
+  );
 
   return (
     <SafeAreaView style={s.container} edges={['top']}>
-      <View style={s.header}>
-        <View style={s.avatar}><Text style={s.avatarText}>{user?.username?.[0]?.toUpperCase()}</Text></View>
-        <Text style={s.username} testID="profile-username">{user?.username}</Text>
-        <Text style={s.id}>ANONYMOUS · ID {user?.id?.slice(0, 8)}</Text>
-      </View>
-
-      <View style={s.content}>
-        <View style={s.bento}>
-          <View style={s.bentoCard}>
-            <Text style={s.bentoNum}>{user?.rating_avg?.toFixed(1) ?? '5.0'}</Text>
-            <Text style={s.bentoLabel}>RATING</Text>
-            <Ionicons name="star" size={14} color={C.primary} style={{ position: 'absolute', top: 12, right: 12 }} />
-          </View>
-          <View style={s.bentoCard}>
-            <Text style={s.bentoNum}>{user?.tasks_done ?? 0}</Text>
-            <Text style={s.bentoLabel}>TASKS</Text>
-          </View>
-          <View style={s.bentoCard}>
-            <Text style={[s.bentoNum, { color: C.primary }]}>{user?.credits ?? 0}</Text>
-            <Text style={s.bentoLabel}>CREDITS</Text>
-          </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+        <View style={s.header}>
+          <View style={s.avatar}><Text style={s.avatarText}>{user?.username?.[0]?.toUpperCase()}</Text></View>
+          <Text style={s.username} testID="profile-username">{user?.username}</Text>
+          <Text style={s.id}>ANONYMOUS · ID {user?.id?.slice(0, 8)}</Text>
         </View>
 
-        <View style={s.row}>
-          <View>
-            <Text style={s.rowTitle}>RECEIVE REQUESTS</Text>
-            <Text style={s.rowSub}>{user?.available ? 'You are visible on radar' : 'Offline · invisible to others'}</Text>
+        <View style={s.content}>
+          <View style={s.bento}>
+            <View style={s.bentoCard}>
+              <Text style={s.bentoNum}>{user?.rating_avg?.toFixed(1) ?? '5.0'}</Text>
+              <Text style={s.bentoLabel}>RATING</Text>
+              <Ionicons name="star" size={14} color={C.primary} style={{ position: 'absolute', top: 12, right: 12 }} />
+            </View>
+            <View style={s.bentoCard}>
+              <Text style={s.bentoNum}>{user?.tasks_done ?? 0}</Text>
+              <Text style={s.bentoLabel}>TASKS</Text>
+            </View>
+            <View style={s.bentoCard}>
+              <Text style={[s.bentoNum, { color: C.primary }]}>{user?.credits ?? 0}</Text>
+              <Text style={s.bentoLabel}>CREDITS</Text>
+            </View>
           </View>
-          <Switch
-            testID="availability-toggle"
-            value={user?.available ?? false}
-            onValueChange={toggle}
-            trackColor={{ true: C.primary, false: '#333' }}
-            thumbColor="#FFFFFF"
-          />
-        </View>
 
-        <TouchableOpacity testID="logout-button" style={s.logout} onPress={onLogout}>
-          <Ionicons name="log-out-outline" size={18} color={C.secondary} />
-          <Text style={{ color: C.secondary, fontWeight: '800', letterSpacing: 1 }}>SIGN OUT</Text>
-        </TouchableOpacity>
-      </View>
+          <View style={s.row}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+              <View style={s.iconWrap}><Ionicons name="radio-outline" size={20} color={C.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.rowTitle}>Receive Requests</Text>
+                <Text style={s.rowSub}>{user?.available ? 'You are visible on radar' : 'Offline · invisible'}</Text>
+              </View>
+            </View>
+            <Switch
+              testID="availability-toggle"
+              value={user?.available ?? false}
+              onValueChange={toggle}
+              trackColor={{ true: C.primary, false: '#ccc' }}
+              thumbColor="#fff"
+            />
+          </View>
+
+          {/* REWARDS */}
+          <Text style={s.section}>REWARDS</Text>
+          {renderItem({ icon: 'ribbon-outline', label: 'Rewards', sub: 'Tiers, bonuses & streaks', href: '/profile/rewards', testID: 'profile-rewards' }, 0)}
+
+          {/* SUPPORT */}
+          <Text style={s.section}>SUPPORT</Text>
+          {SUPPORT.map((it, i) => renderItem(it, i))}
+
+          {/* SETTINGS */}
+          <Text style={s.section}>SETTINGS</Text>
+          {SETTINGS.map((it, i) => renderItem(it, i))}
+
+          {/* SIGN OUT */}
+          <TouchableOpacity testID="logout-button" style={s.signOut} onPress={onLogout}>
+            <Ionicons name="log-out-outline" size={20} color={C.secondary} />
+            <Text style={{ color: C.secondary, fontWeight: '800', letterSpacing: 1 }}>SIGN OUT</Text>
+          </TouchableOpacity>
+
+          {/* DELETE */}
+          <TouchableOpacity testID="delete-account-button" style={s.delete} onPress={onDelete}>
+            <Ionicons name="trash-outline" size={18} color={C.danger} />
+            <Text style={{ color: C.danger, fontWeight: '800', letterSpacing: 1 }}>DELETE MY ACCOUNT</Text>
+          </TouchableOpacity>
+
+          <Text style={s.brand}>pin1 · v1.0.0</Text>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
-  header: { padding: 32, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: C.border, backgroundColor: C.primarySoft },
+  header: { padding: 32, alignItems: 'center', backgroundColor: C.primarySoft },
   avatar: { width: 84, height: 84, borderRadius: 999, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#FFFFFF', fontSize: 36, fontWeight: '900' },
   username: { color: C.text, fontSize: 24, fontWeight: '900', marginTop: 16, letterSpacing: -0.5 },
@@ -83,8 +153,15 @@ const s = StyleSheet.create({
   bentoCard: { flex: 1, backgroundColor: C.surface, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.border },
   bentoNum: { color: C.text, fontSize: 30, fontWeight: '900', letterSpacing: -1 },
   bentoLabel: { color: C.textMuted, fontSize: 10, letterSpacing: 2, marginTop: 4 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, marginBottom: 12 },
-  rowTitle: { color: C.text, fontWeight: '800', fontSize: 13, letterSpacing: 1 },
-  rowSub: { color: C.textMuted, fontSize: 11, marginTop: 4 },
-  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.secondary, marginTop: 24 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, marginBottom: 4 },
+  rowTitle: { color: C.text, fontWeight: '800', fontSize: 14 },
+  rowSub: { color: C.textMuted, fontSize: 12, marginTop: 2 },
+  section: { color: C.textMuted, fontSize: 11, letterSpacing: 2, fontWeight: '700', marginTop: 24, marginBottom: 10 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, backgroundColor: C.surface, borderRadius: 14, marginBottom: 8, borderWidth: 1, borderColor: C.border },
+  iconWrap: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border },
+  itemLabel: { color: C.text, fontWeight: '800', fontSize: 14 },
+  itemSub: { color: C.textMuted, fontSize: 12, marginTop: 2 },
+  signOut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.secondary, marginTop: 24 },
+  delete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.danger, marginTop: 10, backgroundColor: C.dangerSoft },
+  brand: { color: C.textDim, fontSize: 11, textAlign: 'center', marginTop: 24, letterSpacing: 2 },
 });

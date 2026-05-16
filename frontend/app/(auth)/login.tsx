@@ -28,7 +28,7 @@ export default function Login() {
     <SafeAreaView style={s.container}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.content}>
-          <Animated.Text entering={FadeInDown.duration(500)} style={s.brand} testID="brand-title">LIVELENS</Animated.Text>
+          <Animated.Text entering={FadeInDown.duration(500)} style={s.brand} testID="brand-title">pin1</Animated.Text>
           <Animated.Text entering={FadeInDown.delay(80).duration(500)} style={s.tagline}>SEE WHAT'S HAPPENING. NOW.</Animated.Text>
 
           <Animated.View entering={FadeInUp.delay(200).duration(500)} style={s.form}>
