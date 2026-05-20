@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, TextInput, FlatList, ActivityIndicator } from 'react-native';
 import * as Location from 'expo-location';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,12 +9,43 @@ import api from '../../src/api';
 import LiveLensMap from '../../src/LiveLensMap';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+type PlaceResult = { display_name: string; lat: string; lon: string };
+
 export default function MapScreen() {
   const { user, refresh } = useAuth();
   const router = useRouter();
   const [region, setRegion] = useState({ latitude: 19.076, longitude: 72.8777, latitudeDelta: 0.003, longitudeDelta: 0.003 });
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [permGranted, setPermGranted] = useState(false);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<PlaceResult[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const search = async (q: string) => {
+    if (q.trim().length < 3) { setResults([]); return; }
+    setSearching(true);
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&q=${encodeURIComponent(q.trim())}`, {
+        headers: { 'User-Agent': 'pin1-app/1.0' }
+      });
+      const data: PlaceResult[] = await res.json();
+      setResults(data);
+    } catch {} finally { setSearching(false); }
+  };
+
+  // Debounced auto-search as user types
+  useEffect(() => {
+    const t = setTimeout(() => search(query), 400);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const pickPlace = (p: PlaceResult) => {
+    const lat = parseFloat(p.lat); const lng = parseFloat(p.lon);
+    setRegion({ latitude: lat, longitude: lng, latitudeDelta: 0.003, longitudeDelta: 0.003 });
+    setPin({ lat, lng });
+    setResults([]);
+    setQuery(p.display_name.split(',')[0]);
+  };
 
   useEffect(() => {
     (async () => {
@@ -59,6 +90,40 @@ export default function MapScreen() {
         showsUser={permGranted}
       />
 
+      <View style={s.searchBar}>
+        <Ionicons name="search" size={18} color={C.textMuted} />
+        <TextInput
+          testID="map-search-input"
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search a place (e.g. Kedarnath temple)"
+          placeholderTextColor={C.textDim}
+          style={s.searchInput}
+          returnKeyType="search"
+        />
+        {searching && <ActivityIndicator color={C.primary} size="small" />}
+        {!searching && query.length > 0 && (
+          <TouchableOpacity onPress={() => { setQuery(''); setResults([]); }}>
+            <Ionicons name="close-circle" size={18} color={C.textMuted} />
+          </TouchableOpacity>
+        )}
+      </View>
+      {results.length > 0 && (
+        <View style={s.results}>
+          <FlatList
+            data={results}
+            keyExtractor={(r, i) => `${r.lat}-${r.lon}-${i}`}
+            keyboardShouldPersistTaps="handled"
+            renderItem={({ item }) => (
+              <TouchableOpacity testID={`place-result-${item.lat}`} style={s.resultRow} onPress={() => pickPlace(item)}>
+                <Ionicons name="location" size={16} color={C.primary} />
+                <Text style={s.resultText} numberOfLines={2}>{item.display_name}</Text>
+              </TouchableOpacity>
+            )}
+          />
+        </View>
+      )}
+
       <View style={s.footer}>
         <Text style={s.hint}>{pin ? 'Tap map to move pin · 50m radius' : 'Tap anywhere on map'}</Text>
         <TouchableOpacity testID="request-cta-button" style={s.cta} onPress={onRequest}>
@@ -78,6 +143,11 @@ const s = StyleSheet.create({
   credits: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, gap: 6 },
   creditsText: { color: C.primary, fontWeight: '900', letterSpacing: 0.5 },
   map: { flex: 1 },
+  searchBar: { position: 'absolute', top: 72, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4, borderWidth: 1, borderColor: C.border },
+  searchInput: { flex: 1, color: C.text, fontSize: 14 },
+  results: { position: 'absolute', top: 130, left: 16, right: 16, backgroundColor: '#FFFFFF', borderRadius: 14, maxHeight: 280, borderWidth: 1, borderColor: C.border, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 6 },
+  resultRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderBottomWidth: 1, borderBottomColor: C.border },
+  resultText: { color: C.text, fontSize: 13, flex: 1 },
   footer: { padding: 16, backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.border },
   hint: { color: C.textMuted, fontSize: 11, letterSpacing: 1, marginBottom: 12, textAlign: 'center' },
   cta: { backgroundColor: C.primary, padding: 16, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image, Alert, ActivityIndicator, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image, Alert, ActivityIndicator, ScrollView, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
@@ -7,6 +7,7 @@ import api from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, useSharedValue, useAnimatedStyle, withSpring, withRepeat, withSequence, withTiming, Easing } from 'react-native-reanimated';
+import * as ScreenCapture from 'expo-screen-capture';
 
 function PulseTimer({ children }: { children: React.ReactNode }) {
   const scale = useSharedValue(1);
@@ -44,6 +45,8 @@ export default function TaskDetail() {
   const [loading, setLoading] = useState(true);
   const [stars, setStars] = useState(0);
   const [countdown, setCountdown] = useState(15);
+  const [chatText, setChatText] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -53,9 +56,14 @@ export default function TaskDetail() {
   }, [id]);
 
   useFocusEffect(useCallback(() => {
+    // Prevent screenshots & screen recording while task screen is open
+    ScreenCapture.preventScreenCaptureAsync().catch(() => {});
     load();
     const i = setInterval(load, 3000);
-    return () => clearInterval(i);
+    return () => {
+      clearInterval(i);
+      ScreenCapture.allowScreenCaptureAsync().catch(() => {});
+    };
   }, [load]));
 
   // Countdown for incoming pending tasks
@@ -87,7 +95,40 @@ export default function TaskDetail() {
     }
   };
 
+  const rejectDelivery = () => {
+    Alert.alert(
+      'Reject this delivery?',
+      'If the photo is wrong or unusable, you can reject once. Your credits will be refunded and the agent will be penalised.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Reject', style: 'destructive', onPress: async () => {
+          try {
+            const { data } = await api.post('/requests/reject', { request_id: id, reason: 'Wrong / unusable photo' });
+            Alert.alert('Refunded', `${data.refunded} credits returned to your wallet.`);
+            router.back();
+          } catch (e: any) {
+            Alert.alert('Failed', e?.response?.data?.detail || 'Try again');
+          }
+        }},
+      ]
+    );
+  };
+
   const openCamera = () => router.push({ pathname: '/camera', params: { request_id: id, type: r.media_type } });
+
+  const openExtraCamera = (mediaType: 'photo' | 'video') => router.push({ pathname: '/camera', params: { request_id: id, type: mediaType, extra: '1' } });
+
+  const sendChat = async () => {
+    if (!chatText.trim()) return;
+    setSendingChat(true);
+    try {
+      await api.post('/requests/chat', { request_id: id, text: chatText.trim() });
+      setChatText('');
+      await load();
+    } catch (e: any) {
+      Alert.alert('Send failed', e?.response?.data?.detail || 'Try again');
+    } finally { setSendingChat(false); }
+  };
 
   const rate = async () => {
     if (!stars) { Alert.alert('Pick stars', 'Tap 1-5 stars'); return; }
@@ -102,12 +143,13 @@ export default function TaskDetail() {
 
   return (
     <SafeAreaView style={s.container}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20} style={{ flex: 1 }}>
       <View style={s.header}>
         <TouchableOpacity onPress={() => router.back()}><Ionicons name="chevron-back" size={26} color={C.text} /></TouchableOpacity>
         <Text style={s.title}>TASK · {r.status.toUpperCase()}</Text>
         <View style={{ width: 26 }} />
       </View>
-      <ScrollView contentContainerStyle={{ padding: 20 }}>
+      <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
         {/* Incoming pending - Receiver candidate sees ACCEPT */}
         {isCandidate && r.status === 'pending' && (
           <View style={s.incomingCard}>
@@ -158,18 +200,28 @@ export default function TaskDetail() {
         )}
 
         {/* Delivered media */}
-        {r.status === 'delivered' && r.media_base64 && (
+        {(r.status === 'delivered' || r.status === 'rated') && r.media_base64 && (
           <View>
-            <Text style={s.section}>DELIVERED MEDIA</Text>
+            <Text style={s.section}>DELIVERED</Text>
             {r.media_type === 'photo' ? (
               <Image source={{ uri: r.media_base64 }} style={s.media} resizeMode="cover" />
             ) : (
               <View style={[s.media, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }]}>
                 <Ionicons name="videocam" size={48} color={C.primary} />
-                <Text style={{ color: C.text, marginTop: 8 }}>Video delivered</Text>
+                <Text style={{ color: '#FFFFFF', marginTop: 8 }}>Video delivered</Text>
               </View>
             )}
-            {isSource && (
+
+            {/* Note recap */}
+            {r.note ? (
+              <View style={s.noteRecap}>
+                <Ionicons name="document-text" size={14} color={C.textMuted} />
+                <Text style={s.noteRecapText}>You asked: "{r.note}"</Text>
+              </View>
+            ) : null}
+
+            {/* Rating UI - only if not yet rated */}
+            {isSource && r.status === 'delivered' && (
               <View style={s.ratingBox}>
                 <Text style={s.section}>RATE THE AGENT</Text>
                 <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginVertical: 14 }}>
@@ -180,12 +232,82 @@ export default function TaskDetail() {
                 <TouchableOpacity testID="submit-rating-button" style={s.acceptBtn} onPress={rate}>
                   <Text style={s.acceptText}>SUBMIT RATING · RELEASE {r.reward} CR</Text>
                 </TouchableOpacity>
+                <TouchableOpacity testID="reject-delivery-button" style={s.rejectBtn} onPress={rejectDelivery}>
+                  <Ionicons name="close-circle-outline" size={18} color={C.danger} />
+                  <Text style={s.rejectBtnText}>REJECT · WRONG PHOTO</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* CHAT THREAD */}
+            <Text style={s.section}>CHAT WITH {isSource ? r.accepted_by_username?.toUpperCase() : r.source_username?.toUpperCase()}</Text>
+            <View style={s.chatBox}>
+              {(r.messages || []).map((m: any) => {
+                const mine = m.from_id === user?.id;
+                return (
+                  <View key={m.id} style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
+                    {m.type === 'text' ? (
+                      <Text style={[s.bubbleText, mine && { color: '#FFFFFF' }]}>{m.text}</Text>
+                    ) : m.type === 'photo' ? (
+                      <Image source={{ uri: m.media_base64 }} style={s.bubbleMedia} resizeMode="cover" />
+                    ) : (
+                      <View style={[s.bubbleMedia, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }]}>
+                        <Ionicons name="videocam" size={32} color={C.primary} />
+                        <Text style={{ color: '#FFFFFF', marginTop: 4, fontSize: 11 }}>Video</Text>
+                      </View>
+                    )}
+                    <Text style={[s.bubbleTime, mine && { color: 'rgba(255,255,255,0.7)' }]}>{new Date(m.created_at).toLocaleTimeString()}</Text>
+                  </View>
+                );
+              })}
+              {(!r.messages || r.messages.length === 0) && (
+                <Text style={{ color: C.textMuted, fontSize: 12, textAlign: 'center', padding: 12 }}>No messages yet</Text>
+              )}
+            </View>
+
+            {/* Source: ask for more media */}
+            {isSource && r.status === 'delivered' && (
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <Text style={{ color: C.textMuted, fontSize: 11, alignSelf: 'center' }}>Need more? Ask in chat — agent can send extra pics (5 CR) or videos (10 CR)</Text>
+              </View>
+            )}
+
+            {/* Agent: capture more */}
+            {isReceiver && r.status === 'delivered' && (
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                <TouchableOpacity testID="send-extra-photo" style={[s.extraBtn, { flex: 1 }]} onPress={() => openExtraCamera('photo')}>
+                  <Ionicons name="camera" size={16} color={C.primary} />
+                  <Text style={s.extraBtnText}>+ PHOTO (+3 CR)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity testID="send-extra-video" style={[s.extraBtn, { flex: 1 }]} onPress={() => openExtraCamera('video')}>
+                  <Ionicons name="videocam" size={16} color={C.primary} />
+                  <Text style={s.extraBtnText}>+ VIDEO (+5 CR)</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Chat input - only if not rated */}
+            {r.status !== 'rated' && (
+              <View style={s.chatInputWrap}>
+                <TextInput
+                  testID="chat-input"
+                  value={chatText}
+                  onChangeText={setChatText}
+                  placeholder="Type a message…"
+                  placeholderTextColor={C.textDim}
+                  style={s.chatInput}
+                  multiline
+                  maxLength={500}
+                />
+                <TouchableOpacity testID="send-chat-button" style={s.chatSendBtn} onPress={sendChat} disabled={sendingChat || !chatText.trim()}>
+                  {sendingChat ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Ionicons name="send" size={18} color="#FFFFFF" />}
+                </TouchableOpacity>
               </View>
             )}
           </View>
         )}
 
-        {r.status === 'rated' && (
+        {r.status === 'rated' && !r.media_base64 && (
           <View style={s.actionCard}>
             <Ionicons name="checkmark-circle" size={48} color={C.primary} />
             <Text style={s.h2}>RATED · {r.rating}/5</Text>
@@ -193,6 +315,7 @@ export default function TaskDetail() {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -216,4 +339,18 @@ const s = StyleSheet.create({
   section: { color: C.textMuted, fontSize: 11, letterSpacing: 2, fontWeight: '800', marginVertical: 12 },
   media: { width: '100%', height: 320, borderRadius: 16, backgroundColor: C.surface },
   ratingBox: { marginTop: 20, padding: 20, backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border },
+  noteRecap: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginTop: 12, padding: 12, backgroundColor: C.surface, borderRadius: 10, borderWidth: 1, borderColor: C.border },
+  noteRecapText: { color: C.text, fontSize: 13, flex: 1, fontStyle: 'italic' },
+  chatBox: { backgroundColor: C.surface, padding: 12, borderRadius: 14, gap: 8, borderWidth: 1, borderColor: C.border, minHeight: 60 },
+  bubble: { padding: 10, borderRadius: 14, maxWidth: '80%' },
+  bubbleMine: { backgroundColor: C.primary, alignSelf: 'flex-end', borderBottomRightRadius: 4 },
+  bubbleTheirs: { backgroundColor: '#FFFFFF', alignSelf: 'flex-start', borderBottomLeftRadius: 4, borderWidth: 1, borderColor: C.border },
+  bubbleText: { color: C.text, fontSize: 14 },
+  bubbleMedia: { width: 180, height: 180, borderRadius: 10 },
+  bubbleTime: { color: C.textMuted, fontSize: 10, marginTop: 4, alignSelf: 'flex-end' },
+  chatInputWrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 10 },
+  chatInput: { flex: 1, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, color: C.text, padding: 12, borderRadius: 14, maxHeight: 100 },
+  chatSendBtn: { backgroundColor: C.primary, padding: 14, borderRadius: 999, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  extraBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 10, borderRadius: 999, borderWidth: 1, borderColor: C.primary, backgroundColor: C.primarySoft },
+  extraBtnText: { color: C.primary, fontWeight: '800', fontSize: 11, letterSpacing: 0.5 },
 });

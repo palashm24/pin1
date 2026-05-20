@@ -5,12 +5,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 
 const FAQS = [
-  { q: 'What is pin1?', a: 'pin1 is a location-based visual request network. Drop a pin on the map and a nearby agent will send you a live photo or video of that spot in real time.' },
+  { q: 'Why does the iPhone open Apple Maps instead of Google Maps?', a: 'The app uses Google Maps everywhere. If pin1 opens Apple Maps in production, it means the Google Maps iOS API key is missing in app config. Add your key under app.json → ios.config.googleMapsApiKey, then rebuild. For development builds via Expo Go this is automatic.' },
+  { q: 'Can someone screenshot the chat or photos I receive?', a: 'No. pin1 blocks screenshots and screen recording on both Android and iOS while the chat/delivery screen is open.' },
+  { q: 'How long is my request valid?', a: 'Each request stays valid for 12 hours. If no one accepts, it auto-cancels and your credits are refunded.' },
+  { q: 'What if the agent sends a wrong or blurry photo?', a: 'Blurry photos are auto-rejected by the app — the agent must retake. For wrong content, tap REJECT on the delivery screen; your credits are refunded and the agent gets a 1★ penalty.' },
+  { q: 'What if I don\'t rate the delivery?', a: 'After 12 hours of no action, the request auto-resolves at 4★ and credits are released to the agent. This prevents free service abuse.' },
+  { q: 'What is pin1?', a: 'pin1 is a location-based visual request network. Drop a pin on the map and a nearby anonymous "agent" will send you a live photo or 15-second video of that spot in real time.' },
   { q: 'How do credits work?', a: 'You get 100 credits at signup. Photos cost 5 credits, videos cost 10. Agents earn 3 (photo) or 5 (video) when their delivery is accepted.' },
   { q: 'Why can\'t I pick photos from my gallery?', a: 'pin1 is "live-only". Agents must capture media in-app to keep content authentic and real-time.' },
   { q: 'How is my privacy protected?', a: 'Usernames are anonymous. Phone numbers, real names and locations are never shared between users.' },
   { q: 'Why didn\'t I get a request?', a: 'You must be available (toggle ON in profile), within 50m of the source pin, and one of the top-rated agents in the area.' },
-  { q: 'When do I get paid?', a: 'Credits are escrowed when the source dispatches a request and released to you when they rate the delivery (auto-released after 24h).' },
 ];
 
 export default function HelpCenter() {

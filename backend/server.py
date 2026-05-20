@@ -8,12 +8,21 @@ import logging
 import math
 import random
 import uuid
+import base64
+import io
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Literal
 from datetime import datetime, timezone, timedelta
 from passlib.context import CryptContext
 from jose import jwt, JWTError
+import numpy as np
+import cv2
+
+# Blur detection thresholds (Laplacian variance)
+BLUR_THRESHOLD = 60.0   # Below this -> reject as too blurry
+REQUEST_EXPIRY_HOURS = 12
+AUTO_RESOLVE_HOURS = 12  # After delivery, auto-rate at 4★ if source doesn't act
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -69,6 +78,51 @@ def haversine_m(lat1, lon1, lat2, lon2):
     a = math.sin(dp/2)**2 + math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2
     return 2 * R * math.asin(math.sqrt(a))
 
+def blur_score(data_url: str) -> Optional[float]:
+    """Returns Laplacian variance for an image data URL. Higher = sharper. None if not an image."""
+    try:
+        if not data_url.startswith('data:image/'):
+            return None
+        b64 = data_url.split(',', 1)[1]
+        raw = base64.b64decode(b64)
+        arr = np.frombuffer(raw, np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE)
+        if img is None: return None
+        # Resize to speed up if large
+        h, w = img.shape
+        if max(h, w) > 800:
+            scale = 800 / max(h, w)
+            img = cv2.resize(img, (int(w * scale), int(h * scale)))
+        return float(cv2.Laplacian(img, cv2.CV_64F).var())
+    except Exception:
+        return None
+
+async def maybe_auto_resolve(req: dict) -> dict:
+    """If delivered > AUTO_RESOLVE_HOURS ago and not yet rated, auto-rate at 4★."""
+    if req.get("status") != "delivered" or not req.get("delivered_at"):
+        return req
+    delivered = datetime.fromisoformat(req["delivered_at"])
+    if (datetime.now(timezone.utc) - delivered).total_seconds() < AUTO_RESOLVE_HOURS * 3600:
+        return req
+    # Auto-rate at 4 stars + release escrow
+    receiver_id = req["accepted_by"]
+    reward = req["reward"]
+    await db.users.update_one({"id": receiver_id}, {"$inc": {"credits": reward, "tasks_done": 1}})
+    await db.transactions.insert_one({
+        "id": str(uuid.uuid4()), "user_id": receiver_id, "type": "auto_resolve_reward",
+        "amount": reward, "request_id": req["id"], "created_at": now_utc()
+    })
+    receiver = await db.users.find_one({"id": receiver_id})
+    old_avg = receiver.get("rating_avg", 5.0); old_count = receiver.get("rating_count", 0)
+    new_count = old_count + 1
+    new_avg = (old_avg * old_count + 4) / new_count
+    await db.users.update_one({"id": receiver_id}, {"$set": {"rating_avg": new_avg, "rating_count": new_count}})
+    await db.requests.update_one(
+        {"id": req["id"]},
+        {"$set": {"status": "rated", "rating": 4, "auto_resolved": True, "resolved_at": now_utc()}}
+    )
+    return await db.requests.find_one({"id": req["id"]}, {"_id": 0})
+
 # ---------- Models ----------
 class SignupIn(BaseModel):
     username: str = Field(..., min_length=3, max_length=24)
@@ -101,6 +155,19 @@ class DeliverIn(BaseModel):
 class RateIn(BaseModel):
     request_id: str
     stars: int = Field(..., ge=1, le=5)
+
+class TextMessageIn(BaseModel):
+    request_id: str
+    text: str = Field(..., min_length=1, max_length=500)
+
+class ExtraMediaIn(BaseModel):
+    request_id: str
+    media_type: Literal['photo', 'video']
+    media_base64: str
+
+class RejectIn(BaseModel):
+    request_id: str
+    reason: Optional[str] = ""
 
 class TopUpIn(BaseModel):
     package: Literal['50', '200', '500']
@@ -204,9 +271,10 @@ async def create_request(body: RequestCreateIn, user=Depends(get_current_user)):
         "accepted_by": None,
         "accepted_by_username": None,
         "media_base64": None,
+        "messages": [],
         "rating": None,
         "created_at": now_utc(),
-        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
+        "expires_at": (datetime.now(timezone.utc) + timedelta(hours=REQUEST_EXPIRY_HOURS)).isoformat()
     }
     await db.requests.insert_one(req)
     # Escrow: deduct credits
@@ -259,6 +327,7 @@ async def get_request(rid: str, user=Depends(get_current_user)):
     r = await db.requests.find_one({"id": rid}, {"_id": 0})
     if not r:
         raise HTTPException(404, "Not found")
+    r = await maybe_auto_resolve(r)
     return r
 
 @api_router.post("/requests/accept")
@@ -287,11 +356,83 @@ async def deliver(body: DeliverIn, user=Depends(get_current_user)):
         raise HTTPException(403, "Not your task")
     if r["status"] != "accepted":
         raise HTTPException(400, "Invalid state")
+    # Blur check for photos
+    score = blur_score(body.media_base64)
+    if score is not None and score < BLUR_THRESHOLD:
+        raise HTTPException(400, f"Photo is too blurry (sharpness {score:.0f} < {BLUR_THRESHOLD:.0f}). Please retake.")
+    msg = {
+        "id": str(uuid.uuid4()),
+        "from_id": user["id"],
+        "from_username": user["username"],
+        "type": r["media_type"],
+        "media_base64": body.media_base64,
+        "created_at": now_utc(),
+    }
     await db.requests.update_one(
         {"id": body.request_id},
-        {"$set": {"status": "delivered", "media_base64": body.media_base64, "delivered_at": now_utc()}}
+        {"$set": {"status": "delivered", "media_base64": body.media_base64, "delivered_at": now_utc(), "blur_score": score},
+         "$push": {"messages": msg}}
     )
-    return {"ok": True}
+    return {"ok": True, "blur_score": score}
+
+@api_router.post("/requests/chat")
+async def send_chat(body: TextMessageIn, user=Depends(get_current_user)):
+    r = await db.requests.find_one({"id": body.request_id})
+    if not r:
+        raise HTTPException(404, "Not found")
+    if user["id"] not in (r["source_id"], r.get("accepted_by")):
+        raise HTTPException(403, "Not part of this task")
+    if r["status"] not in ("accepted", "delivered"):
+        raise HTTPException(400, "Chat unavailable")
+    msg = {
+        "id": str(uuid.uuid4()),
+        "from_id": user["id"],
+        "from_username": user["username"],
+        "type": "text",
+        "text": body.text,
+        "created_at": now_utc(),
+    }
+    await db.requests.update_one({"id": body.request_id}, {"$push": {"messages": msg}})
+    return msg
+
+@api_router.post("/requests/extra-media")
+async def extra_media(body: ExtraMediaIn, user=Depends(get_current_user)):
+    """Agent sends additional media after initial delivery. Source pays per extra."""
+    r = await db.requests.find_one({"id": body.request_id})
+    if not r:
+        raise HTTPException(404, "Not found")
+    if r.get("accepted_by") != user["id"]:
+        raise HTTPException(403, "Only the assigned agent can send extra media")
+    if r["status"] != "delivered":
+        raise HTTPException(400, "Initial delivery required first")
+
+    # Blur check for extra photos
+    score = blur_score(body.media_base64)
+    if score is not None and score < BLUR_THRESHOLD:
+        raise HTTPException(400, f"Photo is too blurry (sharpness {score:.0f}). Please retake.")
+
+    cost = 5 if body.media_type == 'photo' else 10
+    reward = 3 if body.media_type == 'photo' else 5
+    source = await db.users.find_one({"id": r["source_id"]})
+    if source["credits"] < cost:
+        raise HTTPException(402, "Source has insufficient credits for extra media")
+
+    # Deduct from source, credit agent immediately (no escrow for extras)
+    await db.users.update_one({"id": r["source_id"]}, {"$inc": {"credits": -cost}})
+    await db.users.update_one({"id": user["id"]}, {"$inc": {"credits": reward}})
+    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": r["source_id"], "type": "extra_media", "amount": -cost, "request_id": body.request_id, "created_at": now_utc()})
+    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "extra_reward", "amount": reward, "request_id": body.request_id, "created_at": now_utc()})
+
+    msg = {
+        "id": str(uuid.uuid4()),
+        "from_id": user["id"],
+        "from_username": user["username"],
+        "type": body.media_type,
+        "media_base64": body.media_base64,
+        "created_at": now_utc(),
+    }
+    await db.requests.update_one({"id": body.request_id}, {"$push": {"messages": msg}})
+    return {"ok": True, "message": msg, "charged": cost}
 
 @api_router.post("/requests/rate")
 async def rate(body: RateIn, user=Depends(get_current_user)):
@@ -348,9 +489,41 @@ async def topup(body: TopUpIn, user=Depends(get_current_user)):
     full = await db.users.find_one({"id": user["id"]}, {"_id": 0, "credits": 1})
     return {"ok": True, "credits": full["credits"], "mock": True}
 
+@api_router.post("/requests/reject")
+async def reject(body: RejectIn, user=Depends(get_current_user)):
+    """Source rejects delivery (wrong content). Refunds escrow, penalises agent rating."""
+    r = await db.requests.find_one({"id": body.request_id})
+    if not r:
+        raise HTTPException(404, "Not found")
+    if r["source_id"] != user["id"]:
+        raise HTTPException(403, "Only source can reject")
+    if r["status"] != "delivered":
+        raise HTTPException(400, "Nothing to reject")
+    if r.get("rejected"):
+        raise HTTPException(400, "Already rejected once")
+
+    # Refund escrow to source
+    await db.users.update_one({"id": user["id"]}, {"$inc": {"credits": r["cost"]}})
+    await db.transactions.insert_one({
+        "id": str(uuid.uuid4()), "user_id": user["id"], "type": "refund_rejected",
+        "amount": r["cost"], "request_id": body.request_id, "created_at": now_utc()
+    })
+    # Penalise receiver rating (1 star equivalent)
+    receiver_id = r["accepted_by"]
+    receiver = await db.users.find_one({"id": receiver_id})
+    old_avg = receiver.get("rating_avg", 5.0); old_count = receiver.get("rating_count", 0)
+    new_count = old_count + 1
+    new_avg = (old_avg * old_count + 1) / new_count
+    await db.users.update_one({"id": receiver_id}, {"$set": {"rating_avg": new_avg, "rating_count": new_count}})
+    await db.requests.update_one(
+        {"id": body.request_id},
+        {"$set": {"status": "rejected", "rejected": True, "rejected_at": now_utc(), "reject_reason": body.reason}}
+    )
+    return {"ok": True, "refunded": r["cost"]}
+
 @api_router.get("/")
 async def root():
-    return {"app": "LiveLens", "status": "live"}
+    return {"app": "pin1", "status": "live"}
 
 app.include_router(api_router)
 

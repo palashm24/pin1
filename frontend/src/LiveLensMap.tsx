@@ -1,5 +1,6 @@
 import React from 'react';
-import MapView, { Marker, Circle } from 'react-native-maps';
+import { Platform } from 'react-native';
+import MapView, { Marker, Circle, PROVIDER_GOOGLE } from 'react-native-maps';
 import { C } from './theme';
 
 export type LiveLensMapProps = {
@@ -15,6 +16,7 @@ export default function LiveLensMap({ region, pin, onRegionChange, onPress, show
   return (
     <MapView
       style={style}
+      provider={PROVIDER_GOOGLE}
       region={region}
       onRegionChangeComplete={onRegionChange}
       onPress={(e: any) => onPress(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude)}

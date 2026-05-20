@@ -8,7 +8,7 @@ import { C } from '../src/theme';
 import api from '../src/api';
 
 export default function Camera() {
-  const { request_id, type } = useLocalSearchParams<{ request_id: string; type: 'photo' | 'video' }>();
+  const { request_id, type, extra } = useLocalSearchParams<{ request_id: string; type: 'photo' | 'video'; extra?: string }>();
   const router = useRouter();
   const [camPerm, requestCam] = useCameraPermissions();
   const [micPerm, requestMic] = useMicrophonePermissions();
@@ -27,7 +27,7 @@ export default function Camera() {
     if (!recording) return;
     const i = setInterval(() => {
       setTimer(t => {
-        if (t + 1 >= 10) { stopRec(); return 10; }
+        if (t + 1 >= 15) { stopRec(); return 15; }
         return t + 1;
       });
     }, 1000);
@@ -58,12 +58,16 @@ export default function Camera() {
     if (!preview) return;
     setSending(true);
     try {
-      // Read file as base64 (watermark concept: we attach timestamp via overlay in UI; for MVP we send raw)
       const b64 = await FileSystem.readAsStringAsync(preview.uri, { encoding: 'base64' });
       const dataUrl = `data:${preview.type === 'video' ? 'video/mp4' : 'image/jpeg'};base64,${b64}`;
-      await api.post('/requests/deliver', { request_id, media_base64: dataUrl });
-      Alert.alert('Delivered', 'Media sent to source. Awaiting rating.');
-      router.replace('/(tabs)/feed');
+      if (extra === '1') {
+        await api.post('/requests/extra-media', { request_id, media_type: preview.type, media_base64: dataUrl });
+        Alert.alert('Extra sent', 'Additional media delivered to source.');
+      } else {
+        await api.post('/requests/deliver', { request_id, media_base64: dataUrl });
+        Alert.alert('Delivered', 'Media sent. Awaiting rating.');
+      }
+      router.back();
     } catch (e: any) {
       Alert.alert('Send failed', e?.response?.data?.detail || 'Try again');
     } finally { setSending(false); }
@@ -113,7 +117,7 @@ export default function Camera() {
           {recording && (
             <View style={s.recPill}>
               <View style={s.recDot} />
-              <Text style={s.recText}>REC · {10 - timer}s</Text>
+              <Text style={s.recText}>REC · {15 - timer}s</Text>
             </View>
           )}
           <View style={{ width: 28 }} />
@@ -135,7 +139,7 @@ export default function Camera() {
               <View style={[s.shutterInner, { backgroundColor: recording ? C.danger : '#fff', borderRadius: recording ? 8 : 999 }]} />
             </TouchableOpacity>
           )}
-          <Text style={s.hint}>{type === 'video' ? 'Max 10s · Hold steady' : 'TAP TO CAPTURE'}</Text>
+          <Text style={s.hint}>{type === 'video' ? 'Max 15s · Hold steady' : 'TAP TO CAPTURE'}</Text>
         </View>
       </CameraView>
     </View>
