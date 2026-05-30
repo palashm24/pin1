@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import api, { setToken, clearToken, getToken } from './api';
+import { registerPushToken } from './push';
 
 export type User = {
   id: string;
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!t) { setUser(null); return; }
       const { data } = await api.get('/auth/me');
       setUser(data);
+      registerPushToken().catch(() => {});
     } catch {
       setUser(null);
       await clearToken();

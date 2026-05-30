@@ -1,13 +1,15 @@
-import { useState, useEffect, useCallback } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert } from 'react-native';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, Pressable } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 import api from '../../src/api';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 
 type Req = any;
+
+const MAX_CONCURRENT = 3;
 
 export default function Feed() {
   const router = useRouter();
@@ -85,10 +87,126 @@ export default function Feed() {
         keyExtractor={(i) => i.id}
         renderItem={renderItem}
         contentContainerStyle={{ padding: 16, gap: 12 }}
+        ListHeaderComponent={tab === 'active' && items.length > 0 ? <ActiveStack items={items} onOpen={(id) => router.push(`/task/${id}`)} /> : null}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={C.primary} />}
         ListEmptyComponent={<Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>No tasks yet</Text>}
       />
     </SafeAreaView>
+  );
+}
+
+// -------------------- ACTIVE STACK --------------------
+// Shows up to 3 concurrent accepted tasks as a swipeable stacked-card UI
+// with a header showing total reward to be earned upon delivery.
+function ActiveStack({ items, onOpen }: { items: Req[]; onOpen: (id: string) => void }) {
+  const stack = items.slice(0, MAX_CONCURRENT);
+  const [topIdx, setTopIdx] = useState(0);
+  const intervalRef = useRef<any>(null);
+
+  // Reset top when items change length
+  useEffect(() => {
+    if (topIdx >= stack.length) setTopIdx(0);
+  }, [stack.length, topIdx]);
+
+  const total = stack.reduce((sum, r) => sum + (r.reward || 0), 0);
+  const top = stack[topIdx];
+  if (!top) return null;
+
+  const cycle = () => setTopIdx((i) => (i + 1) % stack.length);
+
+  return (
+    <Animated.View entering={FadeIn.duration(300)} style={stk.wrap}>
+      {/* Summary header */}
+      <View style={stk.header}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={stk.dot} />
+          <Text style={stk.headerLabel}>CONCURRENT TASKS</Text>
+        </View>
+        <View style={stk.headerRight}>
+          <Text style={stk.count}>{stack.length}/{MAX_CONCURRENT}</Text>
+          <View style={stk.totalPill}>
+            <Ionicons name="flash" size={12} color="#FFFFFF" />
+            <Text style={stk.totalText}>+{total} cr</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Stack cards: shadows behind, top card pressable */}
+      <View style={stk.stackArea}>
+        {/* Render behind-cards (from bottom up to top-1) */}
+        {stack.map((it, i) => {
+          if (i === topIdx) return null;
+          const offset = ((i - topIdx + stack.length) % stack.length); // 1 or 2
+          return (
+            <View
+              key={it.id}
+              style={[
+                stk.behindCard,
+                {
+                  top: offset * 8,
+                  marginHorizontal: offset * 6,
+                  opacity: 1 - offset * 0.18,
+                  zIndex: 0 - offset,
+                },
+              ]}
+              pointerEvents="none"
+            />
+          );
+        })}
+
+        {/* Top card */}
+        <Pressable
+          key={top.id}
+          testID={`active-stack-top-${top.id}`}
+          onPress={() => onOpen(top.id)}
+          style={({ pressed }) => [stk.topCard, pressed && { opacity: 0.92 }]}
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View style={stk.miniBadge}>
+              <Ionicons name={top.media_type === 'video' ? 'videocam' : 'camera'} size={12} color={C.primary} />
+              <Text style={stk.miniBadgeText}>{top.media_type?.toUpperCase()}</Text>
+            </View>
+            <Text style={stk.indexLabel}>{topIdx + 1} / {stack.length}</Text>
+          </View>
+          <Text style={stk.from} numberOfLines={1}>FROM <Text style={{ color: C.text }}>{top.source_username}</Text></Text>
+          {top.note ? <Text style={stk.note} numberOfLines={2}>"{top.note}"</Text> : null}
+          <View style={stk.reward}>
+            <Ionicons name="flash" size={14} color={C.primary} />
+            <Text style={stk.rewardText}>+{top.reward} credits on delivery</Text>
+          </View>
+          <View style={stk.actions}>
+            <TouchableOpacity
+              testID={`active-stack-cycle`}
+              onPress={cycle}
+              disabled={stack.length < 2}
+              style={[stk.cycleBtn, stack.length < 2 && { opacity: 0.4 }]}
+            >
+              <Ionicons name="albums-outline" size={14} color={C.text} />
+              <Text style={stk.cycleText}>NEXT</Text>
+            </TouchableOpacity>
+            <View style={stk.deliverBtn}>
+              <Text style={stk.deliverText}>OPEN TASK</Text>
+              <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+            </View>
+          </View>
+        </Pressable>
+      </View>
+
+      {/* Per-task reward chips */}
+      <View style={stk.chipsRow}>
+        {stack.map((it, i) => (
+          <TouchableOpacity
+            key={it.id}
+            onPress={() => setTopIdx(i)}
+            style={[stk.chip, i === topIdx && stk.chipActive]}
+          >
+            <Text style={[stk.chipText, i === topIdx && stk.chipTextActive]}>
+              #{i + 1} · +{it.reward}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </Animated.View>
   );
 }
 
@@ -110,4 +228,59 @@ const s = StyleSheet.create({
   meta: { color: C.textMuted, fontSize: 12 },
   acceptBtn: { backgroundColor: C.primary, padding: 12, borderRadius: 999, alignItems: 'center', marginTop: 8 },
   acceptText: { color: '#FFFFFF', fontWeight: '900', letterSpacing: 1 },
+});
+
+const stk = StyleSheet.create({
+  wrap: { marginBottom: 16 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.primary },
+  headerLabel: { color: C.text, fontWeight: '900', letterSpacing: 1.5, fontSize: 11 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  count: { color: C.textMuted, fontWeight: '800', fontSize: 11, letterSpacing: 1 },
+  totalPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.primary, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  totalText: { color: '#FFFFFF', fontWeight: '900', fontSize: 12, letterSpacing: 0.5 },
+
+  stackArea: { position: 'relative', minHeight: 180 },
+  behindCard: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 170,
+    backgroundColor: C.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  topCard: {
+    backgroundColor: C.surface,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: C.primary,
+    padding: 16,
+    gap: 8,
+    shadowColor: C.primary,
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+    zIndex: 10,
+  },
+  miniBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(22,163,74,0.1)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  miniBadgeText: { color: C.primary, fontWeight: '900', fontSize: 10, letterSpacing: 1 },
+  indexLabel: { color: C.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  from: { color: C.textMuted, fontSize: 11, fontWeight: '700', letterSpacing: 1, marginTop: 2 },
+  note: { color: C.text, fontStyle: 'italic', fontSize: 14 },
+  reward: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  rewardText: { color: C.text, fontSize: 13, fontWeight: '700' },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
+  cycleBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
+  cycleText: { color: C.text, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  deliverBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  deliverText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+
+  chipsRow: { flexDirection: 'row', gap: 6, marginTop: 12, flexWrap: 'wrap' },
+  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface },
+  chipActive: { borderColor: C.primary, backgroundColor: 'rgba(22,163,74,0.08)' },
+  chipText: { color: C.textMuted, fontSize: 11, fontWeight: '700' },
+  chipTextActive: { color: C.primary },
 });

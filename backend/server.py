@@ -12,6 +12,7 @@ from passlib.context import CryptContext
 from jose import jwt, JWTError
 import numpy as np
 import cv2
+import httpx
 
 # ===== ECONOMIC CONSTANTS =====
 SIGNUP_PROMO_CREDITS = 100        # New user welcome
@@ -138,6 +139,9 @@ class LoginIn(BaseModel):
 class LocationIn(BaseModel):
     lat: float; lng: float
 
+class PushTokenIn(BaseModel):
+    token: str
+
 class AvailabilityIn(BaseModel):
     available: bool
 
@@ -226,10 +230,43 @@ async def login(body: LoginIn):
 async def me(user=Depends(get_current_user)):
     return user
 
+async def send_expo_push(tokens: List[str], title: str, body: str, data: dict = None):
+    if not tokens: return
+    msgs = [{"to": t, "title": title, "body": body, "data": data or {}, "sound": "default"} for t in tokens if t]
+    if not msgs: return
+    try:
+        async with httpx.AsyncClient(timeout=10) as cx:
+            await cx.post("https://exp.host/--/api/v2/push/send", json=msgs)
+    except Exception as e:
+        logging.warning(f"push fail: {e}")
+
 # ---------- USER ----------
 @api_router.post("/user/location")
 async def update_location(body: LocationIn, user=Depends(get_current_user)):
     await db.users.update_one({"id": user["id"]}, {"$set": {"lat": body.lat, "lng": body.lng, "last_seen": now_utc()}})
+    # Bounty geofence trigger: if user enters 100m of an active bounty they haven't been notified about
+    if user.get("available"):
+        now = datetime.now(timezone.utc)
+        bcursor = db.requests.find({"status": "pending", "bounty": True, "source_id": {"$ne": user["id"]}}, {"_id": 0})
+        async for b in bcursor:
+            exp = b.get("bounty_expires_at")
+            if exp and datetime.fromisoformat(exp) < now: continue
+            if haversine_m(body.lat, body.lng, b["lat"], b["lng"]) <= DEFAULT_RADIUS_M:
+                notified = b.get("notified_users", [])
+                if user["id"] in notified: continue
+                await db.requests.update_one({"id": b["id"]}, {"$addToSet": {"notified_users": user["id"]}})
+                if user.get("push_token"):
+                    await send_expo_push(
+                        [user["push_token"]],
+                        "🚩 Bounty nearby!",
+                        f"{b.get('media_type','photo').upper()} request · +{b['reward']} credits · {b['note'][:60]}",
+                        {"request_id": b["id"], "type": "bounty"}
+                    )
+    return {"ok": True}
+
+@api_router.post("/user/push-token")
+async def set_push_token(body: PushTokenIn, user=Depends(get_current_user)):
+    await db.users.update_one({"id": user["id"]}, {"$set": {"push_token": body.token}})
     return {"ok": True}
 
 @api_router.post("/user/availability")
@@ -514,6 +551,21 @@ async def withdraw(body: WithdrawIn, user=Depends(get_current_user)):
     await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "withdraw_mock",
         "amount": -body.amount, "balance_type": "cash", "payout_id": payout_id, "created_at": now_utc()})
     return {"ok": True, "payout_id": payout_id, "amount": body.amount, "upi_id": full["upi_id"], "mock": True}
+
+@api_router.get("/bounties/nearby")
+async def bounties_nearby(lat: float, lng: float, user=Depends(get_current_user)):
+    """Active bounty pins within 5km for map display."""
+    now = datetime.now(timezone.utc)
+    cursor = db.requests.find({"status": "pending", "bounty": True}, {"_id": 0, "media_base64": 0, "messages": 0})
+    out = []
+    async for b in cursor:
+        exp = b.get("bounty_expires_at")
+        if exp and datetime.fromisoformat(exp) < now: continue
+        if haversine_m(lat, lng, b["lat"], b["lng"]) <= 5000:
+            out.append({"id": b["id"], "lat": b["lat"], "lng": b["lng"],
+                        "media_type": b["media_type"], "reward": b["reward"], "note": b["note"],
+                        "bounty_expires_at": exp})
+    return out
 
 @api_router.get("/")
 async def root():

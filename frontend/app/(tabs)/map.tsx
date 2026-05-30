@@ -6,8 +6,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/auth';
 import { C } from '../../src/theme';
 import api from '../../src/api';
-import LiveLensMap from '../../src/LiveLensMap';
+import LiveLensMap, { type Bounty } from '../../src/LiveLensMap';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { triggerLocalBountyAlert } from '../../src/push';
+
+// Haversine distance in meters (small-scale approximation accurate enough <10km).
+function distM(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(bLat - aLat);
+  const dLng = toRad(bLng - aLng);
+  const lat1 = toRad(aLat);
+  const lat2 = toRad(bLat);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 
 type PlaceResult = { display_name: string; lat: string; lon: string };
 
@@ -17,6 +30,7 @@ export default function MapScreen() {
   const [region, setRegion] = useState({ latitude: 19.076, longitude: 72.8777, latitudeDelta: 0.003, longitudeDelta: 0.003 });
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [permGranted, setPermGranted] = useState(false);
+  const [bounties, setBounties] = useState<Bounty[]>([]);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -47,21 +61,62 @@ export default function MapScreen() {
     setQuery(p.display_name.split(',')[0]);
   };
 
+  // Track latest known device position separately from the draggable pin
+  const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
+
   useEffect(() => {
+    let sub: Location.LocationSubscription | null = null;
     (async () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') return;
         setPermGranted(true);
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-        setRegion({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, latitudeDelta: 0.003, longitudeDelta: 0.003 });
-        setPin({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        await api.post('/user/location', { lat: pos.coords.latitude, lng: pos.coords.longitude });
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setRegion({ latitude: p.lat, longitude: p.lng, latitudeDelta: 0.003, longitudeDelta: 0.003 });
+        setPin(p);
+        setMyPos(p);
+        await api.post('/user/location', p);
+
+        // Foreground geofence watcher: each significant movement pings backend
+        // (triggers server-side push) and the effect below also checks local
+        // proximity for in-app notifications.
+        sub = await Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.Balanced, distanceInterval: 25, timeInterval: 15000 },
+          (loc) => {
+            const np = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+            setMyPos(np);
+            api.post('/user/location', np).catch(() => {});
+          }
+        );
       } catch {}
     })();
+    return () => { sub?.remove(); };
   }, []);
 
-  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  // Local geofence: whenever myPos or bounties change, alert for any bounty within 100m.
+  useEffect(() => {
+    if (!myPos || bounties.length === 0) return;
+    for (const b of bounties) {
+      if (distM(myPos.lat, myPos.lng, b.lat, b.lng) <= 100) {
+        triggerLocalBountyAlert(b);
+      }
+    }
+  }, [myPos, bounties]);
+
+  useFocusEffect(useCallback(() => {
+    refresh();
+    const loadBounties = async () => {
+      if (!pin) return;
+      try {
+        const { data } = await api.get(`/bounties/nearby?lat=${pin.lat}&lng=${pin.lng}`);
+        setBounties(data);
+      } catch {}
+    };
+    loadBounties();
+    const i = setInterval(loadBounties, 15000);
+    return () => clearInterval(i);
+  }, [refresh, pin?.lat, pin?.lng]));
 
   const onRequest = () => {
     if (!pin) { Alert.alert('Pick a spot', 'Tap on map to place pin'); return; }
@@ -85,8 +140,10 @@ export default function MapScreen() {
         style={s.map}
         region={region}
         pin={pin}
+        bounties={bounties}
         onRegionChange={setRegion}
         onPress={(lat, lng) => setPin({ lat, lng })}
+        onBountyPress={(b) => router.push(`/task/${b.id}`)}
         showsUser={permGranted}
       />
 
