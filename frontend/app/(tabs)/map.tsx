@@ -77,7 +77,7 @@ export default function MapScreen() {
         </View>
         <View style={s.credits} testID="map-credits-pill">
           <Ionicons name="flash" size={14} color={C.primary} />
-          <Text style={s.creditsText}>{user?.credits ?? 0}</Text>
+          <Text style={s.creditsText}>{(user as any)?.promo_balance ?? 0}</Text>
         </View>
       </View>
 
@@ -125,7 +125,7 @@ export default function MapScreen() {
       )}
 
       <View style={s.footer}>
-        <Text style={s.hint}>{pin ? 'Tap map to move pin · 50m radius' : 'Tap anywhere on map'}</Text>
+        <Text style={s.hint}>{pin ? 'Tap map to move pin · 100m radius' : 'Tap anywhere on map'}</Text>
         <TouchableOpacity testID="request-cta-button" style={s.cta} onPress={onRequest}>
           <Ionicons name="camera" size={20} color="#FFFFFF" />
           <Text style={s.ctaText}>REQUEST LIVE CAPTURE</Text>

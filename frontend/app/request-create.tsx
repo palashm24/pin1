@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Keyboard, TouchableWithoutFeedback } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Keyboard, TouchableWithoutFeedback, Modal } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../src/theme';
@@ -13,101 +13,168 @@ export default function RequestCreate() {
   const { refresh, user } = useAuth();
   const [type, setType] = useState<'photo' | 'video'>('photo');
   const [note, setNote] = useState('');
+  const [funding, setFunding] = useState<'auto' | 'promo' | 'cash'>('auto');
   const [busy, setBusy] = useState(false);
+  const [fallback, setFallback] = useState<{ rid: string } | null>(null);
 
   const cost = type === 'photo' ? 5 : 10;
+  const u: any = user;
+  const promoBal = u?.promo_balance ?? 0;
+  const cashBal = u?.cash_balance ?? 0;
 
   const submit = async () => {
     const trimmed = note.trim();
     if (trimmed.length < 5) {
-      Alert.alert('Add a clear note', 'Tell the agent exactly what you want — e.g. "front entrance of Kedarnath temple", "inside view", "current crowd at the gate".');
+      Alert.alert('Add a clear note', 'Tell the agent exactly what you want — e.g. "front entrance of Kedarnath temple".');
       return;
     }
-    if ((user?.credits ?? 0) < cost) { Alert.alert('Low credits', `You need ${cost} credits. Top up first.`); return; }
     setBusy(true);
     try {
       const { data } = await api.post('/requests/create', {
-        lat: parseFloat(lat!), lng: parseFloat(lng!), media_type: type, note: trimmed,
+        lat: parseFloat(lat!), lng: parseFloat(lng!), media_type: type, note: trimmed, funding,
       });
       await refresh();
-      Alert.alert('Request dispatched', `Searching for ${data.candidates_tier1.length} nearby agents...`);
-      router.back();
+      if ((data.candidates_count ?? 0) === 0) {
+        setFallback({ rid: data.id });
+      } else {
+        Alert.alert('Request dispatched', `${data.candidates_count} nearby agent(s) notified within 100m.`);
+        router.back();
+      }
     } catch (e: any) {
       Alert.alert('Could not send', e?.response?.data?.detail || 'Try again');
     } finally { setBusy(false); }
   };
 
+  const expandRadius = async () => {
+    if (!fallback) return;
+    try {
+      const { data } = await api.post('/requests/expand', { request_id: fallback.rid });
+      Alert.alert('Radius expanded', `Searching 500m now · ${data.candidates_count} candidate(s) found.`);
+      setFallback(null); router.back();
+    } catch (e: any) {
+      Alert.alert('Failed', e?.response?.data?.detail || 'Try again');
+    }
+  };
+
+  const dropBounty = async () => {
+    if (!fallback) return;
+    try {
+      await api.post('/requests/bounty', { request_id: fallback.rid });
+      Alert.alert('Bounty live!', 'Your request is now a persistent map landmark for 2 hours. The first nearby user gets pinged.');
+      setFallback(null); router.back();
+    } catch (e: any) {
+      Alert.alert('Failed', e?.response?.data?.detail || 'Try again');
+    }
+  };
+
   return (
     <SafeAreaView style={s.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
-        style={{ flex: 1 }}
-      >
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} testID="close-request-create">
-          <Ionicons name="close" size={28} color={C.text} />
-        </TouchableOpacity>
-        <Text style={s.title}>NEW REQUEST</Text>
-        <View style={{ width: 28 }} />
-      </View>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20} style={{ flex: 1 }}>
+        <View style={s.header}>
+          <TouchableOpacity onPress={() => router.back()} testID="close-request-create">
+            <Ionicons name="close" size={28} color={C.text} />
+          </TouchableOpacity>
+          <Text style={s.title}>NEW REQUEST</Text>
+          <View style={{ width: 28 }} />
+        </View>
 
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-      <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <Text style={s.label}>MEDIA TYPE</Text>
-        <View style={s.row}>
-          {(['photo', 'video'] as const).map(t => (
-            <TouchableOpacity
-              key={t}
-              testID={`media-type-${t}`}
-              style={[s.typeCard, type === t && s.typeCardActive]}
-              onPress={() => setType(t)}
-            >
-              <Ionicons name={t === 'video' ? 'videocam' : 'camera'} size={28} color={type === t ? C.primary : C.text} />
-              <Text style={[s.typeText, type === t && { color: C.primary }]}>{t.toUpperCase()}</Text>
-              <Text style={s.typeCost}>{t === 'photo' ? '5' : '10'} CR</Text>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+          <Text style={s.radiusBadge}>📍 100m radius · auto-expand on no-match</Text>
+
+          <Text style={s.label}>MEDIA TYPE</Text>
+          <View style={s.row}>
+            {(['photo', 'video'] as const).map(t => (
+              <TouchableOpacity key={t} testID={`media-type-${t}`} style={[s.typeCard, type === t && s.typeCardActive]} onPress={() => setType(t)}>
+                <Ionicons name={t === 'video' ? 'videocam' : 'camera'} size={28} color={type === t ? C.primary : C.text} />
+                <Text style={[s.typeText, type === t && { color: C.primary }]}>{t.toUpperCase()}</Text>
+                <Text style={s.typeCost}>{t === 'photo' ? '5' : '10'}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={[s.label, { marginTop: 24 }]}>WHAT EXACTLY DO YOU WANT? *</Text>
+          <TextInput
+            testID="request-note-input"
+            value={note}
+            onChangeText={setNote}
+            placeholder="e.g. front entrance of Kedarnath temple"
+            placeholderTextColor="#555"
+            multiline
+            style={s.input}
+            maxLength={300}
+          />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            {['Front side', 'Back side', 'Inside view', 'Crowd / queue', 'Sign board'].map(chip => (
+              <TouchableOpacity key={chip} testID={`note-chip-${chip}`} onPress={() => setNote(n => n ? `${n}, ${chip.toLowerCase()}` : chip)} style={s.chip}>
+                <Text style={s.chipText}>+ {chip}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={[s.label, { marginTop: 24 }]}>PAY WITH</Text>
+          <View style={s.row}>
+            <TouchableOpacity testID="fund-auto" style={[s.fundCard, funding === 'auto' && s.fundActive]} onPress={() => setFunding('auto')}>
+              <Ionicons name="sparkles" size={20} color={funding === 'auto' ? C.primary : C.text} />
+              <Text style={[s.fundLabel, funding === 'auto' && { color: C.primary }]}>AUTO</Text>
+              <Text style={s.fundSub}>Promo first</Text>
             </TouchableOpacity>
-          ))}
-        </View>
-
-        <Text style={[s.label, { marginTop: 24 }]}>WHAT EXACTLY DO YOU WANT? *</Text>
-        <TextInput
-          testID="request-note-input"
-          value={note}
-          onChangeText={setNote}
-          placeholder="e.g. front entrance of Kedarnath temple"
-          placeholderTextColor="#555"
-          multiline
-          style={s.input}
-          maxLength={300}
-        />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-          {['Front side', 'Back side', 'Inside view', 'Crowd / queue', 'Sign board'].map(chip => (
-            <TouchableOpacity key={chip} testID={`note-chip-${chip}`} onPress={() => setNote(n => n ? `${n}, ${chip.toLowerCase()}` : chip)} style={s.chip}>
-              <Text style={s.chipText}>+ {chip}</Text>
+            <TouchableOpacity testID="fund-promo" style={[s.fundCard, funding === 'promo' && s.fundActive, promoBal < cost && { opacity: 0.5 }]} onPress={() => setFunding('promo')} disabled={promoBal < cost}>
+              <Ionicons name="gift" size={20} color={funding === 'promo' ? C.primary : C.text} />
+              <Text style={[s.fundLabel, funding === 'promo' && { color: C.primary }]}>PROMO</Text>
+              <Text style={s.fundSub}>{promoBal} cr left</Text>
             </TouchableOpacity>
-          ))}
-        </View>
-        <Text style={{ color: C.textMuted, fontSize: 11, marginTop: 6 }}>* Be specific so the agent knows what to capture</Text>
+            <TouchableOpacity testID="fund-cash" style={[s.fundCard, funding === 'cash' && s.fundActive, cashBal < cost && { opacity: 0.5 }]} onPress={() => setFunding('cash')} disabled={cashBal < cost}>
+              <Ionicons name="cash" size={20} color={funding === 'cash' ? C.primary : C.text} />
+              <Text style={[s.fundLabel, funding === 'cash' && { color: C.primary }]}>CASH</Text>
+              <Text style={s.fundSub}>₹{cashBal} left</Text>
+            </TouchableOpacity>
+          </View>
 
-        <View style={s.summary}>
-          <Text style={s.sumLabel}>Cost</Text>
-          <Text style={s.sumVal}>-{cost} CR</Text>
-        </View>
-        <View style={s.summary}>
-          <Text style={s.sumLabel}>Balance after</Text>
-          <Text style={s.sumVal}>{Math.max(0, (user?.credits ?? 0) - cost)} CR</Text>
-        </View>
+          <View style={s.summary}><Text style={s.sumLabel}>Cost</Text><Text style={s.sumVal}>-{cost} {funding === 'cash' ? '₹' : 'cr'}</Text></View>
 
-        <TouchableOpacity testID="send-request-button" style={s.cta} onPress={submit} disabled={busy}>
-          {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.ctaText}>DISPATCH REQUEST</Text>}
-        </TouchableOpacity>
-        <Text style={{ color: C.textMuted, fontSize: 11, textAlign: 'center', marginTop: 12 }}>
-          {cost} credits held in escrow · released on rate or auto-released after 12h
-        </Text>
-      </ScrollView>
-      </TouchableWithoutFeedback>
+          <TouchableOpacity testID="send-request-button" style={s.cta} onPress={submit} disabled={busy}>
+            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.ctaText}>DISPATCH REQUEST</Text>}
+          </TouchableOpacity>
+          <Text style={{ color: C.textMuted, fontSize: 11, textAlign: 'center', marginTop: 12 }}>
+            Credits held in escrow · released on rate or auto-released after 12h
+          </Text>
+        </ScrollView>
+        </TouchableWithoutFeedback>
       </KeyboardAvoidingView>
+
+      {/* FALLBACK MODAL */}
+      <Modal visible={!!fallback} animationType="fade" transparent>
+        <View style={s.modalWrap}>
+          <View style={s.modalCard}>
+            <Ionicons name="search-circle" size={48} color={C.primary} style={{ alignSelf: 'center' }} />
+            <Text style={s.modalTitle}>NO AGENTS NEARBY</Text>
+            <Text style={s.modalSub}>We couldn't find anyone active within 100m. What would you like to do?</Text>
+
+            <TouchableOpacity testID="expand-radius-btn" style={s.modalBtn} onPress={expandRadius}>
+              <Ionicons name="expand" size={22} color={C.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.modalBtnTitle}>Expand to 500m</Text>
+                <Text style={s.modalBtnSub}>Notify agents in a wider area now</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
+            </TouchableOpacity>
+
+            <TouchableOpacity testID="bounty-btn" style={s.modalBtn} onPress={dropBounty}>
+              <Ionicons name="flag" size={22} color={C.gold || '#F59E0B'} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.modalBtnTitle}>Drop a Bounty (2h)</Text>
+                <Text style={s.modalBtnSub}>Persistent landmark · alerts first user who walks in</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
+            </TouchableOpacity>
+
+            <TouchableOpacity style={s.modalCancel} onPress={() => { setFallback(null); router.back(); }}>
+              <Text style={{ color: C.textMuted, fontWeight: '700' }}>Cancel · keep waiting</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -117,18 +184,31 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1, borderBottomColor: C.border },
   title: { color: C.text, fontWeight: '900', letterSpacing: 1 },
   content: { padding: 20 },
+  radiusBadge: { color: C.primary, backgroundColor: C.primarySoft, padding: 8, borderRadius: 8, textAlign: 'center', fontSize: 11, letterSpacing: 1, fontWeight: '800', marginBottom: 18 },
   label: { color: C.textMuted, fontSize: 11, letterSpacing: 2, fontWeight: '800', marginBottom: 10 },
   row: { flexDirection: 'row', gap: 10 },
-  typeCard: { flex: 1, padding: 20, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, alignItems: 'center', gap: 8 },
-  typeCardActive: { borderColor: C.primary, backgroundColor: 'rgba(204,255,0,0.06)' },
+  typeCard: { flex: 1, padding: 18, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, alignItems: 'center', gap: 6 },
+  typeCardActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
   typeText: { color: C.text, fontWeight: '900', letterSpacing: 1 },
   typeCost: { color: C.textMuted, fontSize: 11, letterSpacing: 1 },
+  fundCard: { flex: 1, padding: 12, backgroundColor: C.surface, borderRadius: 12, borderWidth: 1, borderColor: C.border, alignItems: 'center', gap: 4 },
+  fundActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  fundLabel: { color: C.text, fontWeight: '900', fontSize: 11, letterSpacing: 1 },
+  fundSub: { color: C.textMuted, fontSize: 10 },
   input: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.borderStrong, color: C.text, padding: 14, borderRadius: 12, minHeight: 80, textAlignVertical: 'top' },
   chip: { backgroundColor: C.primarySoft, borderWidth: 1, borderColor: C.primary, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
   chipText: { color: C.primary, fontSize: 11, fontWeight: '800' },
-  summary: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, marginTop: 12 },
+  summary: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, marginTop: 16 },
   sumLabel: { color: C.textMuted },
   sumVal: { color: C.text, fontWeight: '900' },
-  cta: { backgroundColor: C.primary, padding: 16, borderRadius: 999, alignItems: 'center', marginTop: 24 },
+  cta: { backgroundColor: C.primary, padding: 16, borderRadius: 999, alignItems: 'center', marginTop: 20 },
   ctaText: { color: '#FFFFFF', fontWeight: '900', letterSpacing: 1 },
+  modalWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 },
+  modalCard: { backgroundColor: C.bg, padding: 24, borderRadius: 20, gap: 12 },
+  modalTitle: { color: C.text, fontSize: 18, fontWeight: '900', letterSpacing: 1, textAlign: 'center' },
+  modalSub: { color: C.textMuted, fontSize: 13, textAlign: 'center', marginBottom: 8 },
+  modalBtn: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border },
+  modalBtnTitle: { color: C.text, fontWeight: '900', fontSize: 14 },
+  modalBtnSub: { color: C.textMuted, fontSize: 11, marginTop: 2 },
+  modalCancel: { alignItems: 'center', padding: 12, marginTop: 4 },
 });

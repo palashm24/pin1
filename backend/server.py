@@ -1,15 +1,9 @@
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, status
+from fastapi import FastAPI, APIRouter, Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
-import math
-import random
-import uuid
-import base64
-import io
+import os, logging, math, uuid, base64
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Literal
@@ -19,10 +13,17 @@ from jose import jwt, JWTError
 import numpy as np
 import cv2
 
-# Blur detection thresholds (Laplacian variance)
-BLUR_THRESHOLD = 60.0   # Below this -> reject as too blurry
+# ===== ECONOMIC CONSTANTS =====
+SIGNUP_PROMO_CREDITS = 100        # New user welcome
+DEFAULT_RADIUS_M = 100            # Tier-1 search radius
+EXPANDED_RADIUS_M = 500           # Fallback after no-match
+FALLBACK_AFTER_SEC = 15           # Trigger fallback if no tier-1 active users
+BOUNTY_DURATION_HOURS = 2         # Persistent bounty lifetime
 REQUEST_EXPIRY_HOURS = 12
-AUTO_RESOLVE_HOURS = 12  # After delivery, auto-rate at 4★ if source doesn't act
+AUTO_RESOLVE_HOURS = 12
+MAX_SIMULTANEOUS_TASKS = 3        # Multi-claim cap per agent
+MIN_WITHDRAW_INR = 50             # Minimum cash withdrawal
+BLUR_THRESHOLD = 60.0
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -31,97 +32,99 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-SECRET_KEY = os.environ.get('JWT_SECRET', 'livelens-secret-key-change-me')
+SECRET_KEY = os.environ.get('JWT_SECRET', 'pin1-secret-change-me')
 ALGORITHM = 'HS256'
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7
-
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 bearer = HTTPBearer(auto_error=False)
-
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
-
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
 
 # ---------- Helpers ----------
-def now_utc():
-    return datetime.now(timezone.utc).isoformat()
-
-def hash_password(pw: str) -> str:
-    return pwd_context.hash(pw)
-
-def verify_password(pw: str, hashed: str) -> bool:
-    return pwd_context.verify(pw, hashed)
-
-def create_token(user_id: str) -> str:
-    payload = {"sub": user_id, "exp": datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)}
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+def now_utc(): return datetime.now(timezone.utc).isoformat()
+def hash_password(p): return pwd_context.hash(p)
+def verify_password(p, h): return pwd_context.verify(p, h)
+def create_token(uid): return jwt.encode({"sub": uid, "exp": datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)}, SECRET_KEY, algorithm=ALGORITHM)
 
 async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)):
-    if not creds:
-        raise HTTPException(401, "Not authenticated")
+    if not creds: raise HTTPException(401, "Not authenticated")
     try:
         payload = jwt.decode(creds.credentials, SECRET_KEY, algorithms=[ALGORITHM])
         uid = payload.get("sub")
     except JWTError:
         raise HTTPException(401, "Invalid token")
     user = await db.users.find_one({"id": uid}, {"_id": 0, "hashed_password": 0})
-    if not user:
-        raise HTTPException(401, "User not found")
+    if not user: raise HTTPException(401, "User not found")
     return user
 
 def haversine_m(lat1, lon1, lat2, lon2):
     R = 6371000
-    p1 = math.radians(lat1); p2 = math.radians(lat2)
-    dp = math.radians(lat2 - lat1); dl = math.radians(lon2 - lon1)
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
     a = math.sin(dp/2)**2 + math.cos(p1)*math.cos(p2)*math.sin(dl/2)**2
     return 2 * R * math.asin(math.sqrt(a))
 
 def blur_score(data_url: str) -> Optional[float]:
-    """Returns Laplacian variance for an image data URL. Higher = sharper. None if not an image."""
     try:
-        if not data_url.startswith('data:image/'):
-            return None
-        b64 = data_url.split(',', 1)[1]
-        raw = base64.b64decode(b64)
+        if not data_url.startswith('data:image/'): return None
+        raw = base64.b64decode(data_url.split(',', 1)[1])
         arr = np.frombuffer(raw, np.uint8)
         img = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE)
         if img is None: return None
-        # Resize to speed up if large
         h, w = img.shape
         if max(h, w) > 800:
-            scale = 800 / max(h, w)
-            img = cv2.resize(img, (int(w * scale), int(h * scale)))
+            s = 800 / max(h, w)
+            img = cv2.resize(img, (int(w*s), int(h*s)))
         return float(cv2.Laplacian(img, cv2.CV_64F).var())
     except Exception:
         return None
 
+async def find_candidates(lat: float, lng: float, radius_m: float, exclude_user_id: str) -> List[dict]:
+    cursor = db.users.find({
+        "id": {"$ne": exclude_user_id},
+        "available": True,
+        "lat": {"$ne": None}
+    }, {"_id": 0, "hashed_password": 0})
+    nearby = []
+    async for c in cursor:
+        d = haversine_m(lat, lng, c["lat"], c["lng"])
+        if d <= radius_m:
+            # Multi-claim: skip agents already at max
+            active = await db.requests.count_documents({"accepted_by": c["id"], "status": "accepted"})
+            if active >= MAX_SIMULTANEOUS_TASKS: continue
+            nearby.append({"id": c["id"], "rating_avg": c.get("rating_avg", 5.0), "distance": d})
+    nearby.sort(key=lambda x: (-x["rating_avg"], x["distance"]))
+    return nearby
+
 async def maybe_auto_resolve(req: dict) -> dict:
-    """If delivered > AUTO_RESOLVE_HOURS ago and not yet rated, auto-rate at 4★."""
-    if req.get("status") != "delivered" or not req.get("delivered_at"):
-        return req
+    if req.get("status") != "delivered" or not req.get("delivered_at"): return req
     delivered = datetime.fromisoformat(req["delivered_at"])
-    if (datetime.now(timezone.utc) - delivered).total_seconds() < AUTO_RESOLVE_HOURS * 3600:
-        return req
-    # Auto-rate at 4 stars + release escrow
-    receiver_id = req["accepted_by"]
+    if (datetime.now(timezone.utc) - delivered).total_seconds() < AUTO_RESOLVE_HOURS * 3600: return req
+    await _release_to_receiver(req, stars=4, auto=True)
+    return await db.requests.find_one({"id": req["id"]}, {"_id": 0})
+
+async def _release_to_receiver(req: dict, stars: int, auto: bool = False):
+    """Credits the receiver in the SAME balance bucket the source paid from."""
+    bucket = "promo_balance" if req.get("funding_source") == "promo" else "cash_balance"
     reward = req["reward"]
-    await db.users.update_one({"id": receiver_id}, {"$inc": {"credits": reward, "tasks_done": 1}})
+    receiver_id = req["accepted_by"]
+    await db.users.update_one({"id": receiver_id}, {"$inc": {bucket: reward, "tasks_done": 1}})
     await db.transactions.insert_one({
-        "id": str(uuid.uuid4()), "user_id": receiver_id, "type": "auto_resolve_reward",
-        "amount": reward, "request_id": req["id"], "created_at": now_utc()
+        "id": str(uuid.uuid4()), "user_id": receiver_id,
+        "type": "auto_resolve" if auto else "task_reward",
+        "amount": reward, "balance_type": bucket.replace("_balance", ""),
+        "request_id": req["id"], "created_at": now_utc()
     })
     receiver = await db.users.find_one({"id": receiver_id})
-    old_avg = receiver.get("rating_avg", 5.0); old_count = receiver.get("rating_count", 0)
+    old_avg, old_count = receiver.get("rating_avg", 5.0), receiver.get("rating_count", 0)
     new_count = old_count + 1
-    new_avg = (old_avg * old_count + 4) / new_count
+    new_avg = (old_avg * old_count + stars) / new_count
     await db.users.update_one({"id": receiver_id}, {"$set": {"rating_avg": new_avg, "rating_count": new_count}})
     await db.requests.update_one(
         {"id": req["id"]},
-        {"$set": {"status": "rated", "rating": 4, "auto_resolved": True, "resolved_at": now_utc()}}
+        {"$set": {"status": "rated", "rating": stars, "auto_resolved": auto, "resolved_at": now_utc()}}
     )
-    return await db.requests.find_one({"id": req["id"]}, {"_id": 0})
 
 # ---------- Models ----------
 class SignupIn(BaseModel):
@@ -133,8 +136,7 @@ class LoginIn(BaseModel):
     password: str
 
 class LocationIn(BaseModel):
-    lat: float
-    lng: float
+    lat: float; lng: float
 
 class AvailabilityIn(BaseModel):
     available: bool
@@ -143,14 +145,19 @@ class RequestCreateIn(BaseModel):
     lat: float
     lng: float
     media_type: Literal['photo', 'video']
-    note: Optional[str] = ""
+    note: str = Field(..., min_length=5, max_length=300)
+    radius_m: float = DEFAULT_RADIUS_M
+    funding: Literal['promo', 'cash', 'auto'] = 'auto'
+
+class BountyCreateIn(BaseModel):
+    request_id: str  # existing pending request to convert
 
 class AcceptIn(BaseModel):
     request_id: str
 
 class DeliverIn(BaseModel):
     request_id: str
-    media_base64: str  # data url with watermark applied
+    media_base64: str
 
 class RateIn(BaseModel):
     request_id: str
@@ -172,45 +179,48 @@ class RejectIn(BaseModel):
 class TopUpIn(BaseModel):
     package: Literal['50', '200', '500']
 
+class BankIn(BaseModel):
+    upi_id: str = Field(..., min_length=3, max_length=64)
+
+class WithdrawIn(BaseModel):
+    amount: int = Field(..., ge=MIN_WITHDRAW_INR)
+
 # ---------- AUTH ----------
 @api_router.post("/auth/signup")
 async def signup(body: SignupIn):
-    existing = await db.users.find_one({"username": body.username})
-    if existing:
+    if await db.users.find_one({"username": body.username}):
         raise HTTPException(400, "Username already taken")
     uid = str(uuid.uuid4())
     user = {
-        "id": uid,
-        "username": body.username,
+        "id": uid, "username": body.username,
         "hashed_password": hash_password(body.password),
-        "credits": 100,
-        "available": True,
-        "lat": None,
-        "lng": None,
-        "rating_avg": 5.0,
-        "rating_count": 0,
-        "tasks_done": 0,
+        "promo_balance": SIGNUP_PROMO_CREDITS,
+        "cash_balance": 0,
+        "available": True, "lat": None, "lng": None,
+        "rating_avg": 5.0, "rating_count": 0, "tasks_done": 0,
+        "upi_id": None,
         "created_at": now_utc(),
     }
     await db.users.insert_one(user)
     await db.transactions.insert_one({
-        "id": str(uuid.uuid4()),
-        "user_id": uid,
-        "type": "signup_bonus",
-        "amount": 100,
-        "created_at": now_utc()
+        "id": str(uuid.uuid4()), "user_id": uid, "type": "signup_bonus",
+        "amount": SIGNUP_PROMO_CREDITS, "balance_type": "promo", "created_at": now_utc()
     })
-    token = create_token(uid)
-    return {"token": token, "user": {k: v for k, v in user.items() if k not in ("hashed_password", "_id")}}
+    user.pop("_id", None); user.pop("hashed_password", None)
+    return {"token": create_token(uid), "user": user}
 
 @api_router.post("/auth/login")
 async def login(body: LoginIn):
     user = await db.users.find_one({"username": body.username})
     if not user or not verify_password(body.password, user["hashed_password"]):
         raise HTTPException(401, "Invalid username or password")
-    token = create_token(user["id"])
+    # Backfill new fields for legacy users
+    if "promo_balance" not in user:
+        legacy = user.get("credits", 0)
+        await db.users.update_one({"id": user["id"]}, {"$set": {"promo_balance": legacy, "cash_balance": 0, "upi_id": None}, "$unset": {"credits": ""}})
+        user = await db.users.find_one({"username": body.username})
     user.pop("_id", None); user.pop("hashed_password", None)
-    return {"token": token, "user": user}
+    return {"token": create_token(user["id"]), "user": user}
 
 @api_router.get("/auth/me")
 async def me(user=Depends(get_current_user)):
@@ -233,141 +243,152 @@ async def create_request(body: RequestCreateIn, user=Depends(get_current_user)):
     cost = 5 if body.media_type == 'photo' else 10
     reward = 3 if body.media_type == 'photo' else 5
     full = await db.users.find_one({"id": user["id"]})
-    if full["credits"] < cost:
-        raise HTTPException(400, f"Insufficient credits. Need {cost}.")
 
-    # Find candidates within 50m
-    candidates_cursor = db.users.find({
-        "id": {"$ne": user["id"]},
-        "available": True,
-        "lat": {"$ne": None}
-    }, {"_id": 0, "hashed_password": 0})
-    candidates = await candidates_cursor.to_list(500)
-    nearby = []
-    for c in candidates:
-        d = haversine_m(body.lat, body.lng, c["lat"], c["lng"])
-        if d <= 50:
-            nearby.append({"id": c["id"], "rating_avg": c.get("rating_avg", 5.0), "distance": d})
-    # Round 1: top 3 by rating
-    nearby.sort(key=lambda x: (-x["rating_avg"], x["distance"]))
+    # Pick funding source
+    promo = full.get("promo_balance", 0); cash = full.get("cash_balance", 0)
+    funding = body.funding
+    if funding == 'auto':
+        funding = 'promo' if promo >= cost else 'cash'
+    if funding == 'promo' and promo < cost:
+        raise HTTPException(400, f"Insufficient promo balance. Need {cost} promo credits.")
+    if funding == 'cash' and cash < cost:
+        raise HTTPException(400, f"Insufficient cash balance. Need ₹{cost} in cash wallet.")
+
+    # Find tier-1 candidates within default radius
+    nearby = await find_candidates(body.lat, body.lng, body.radius_m, user["id"])
     tier1 = [n["id"] for n in nearby[:3]]
     tier2 = [n["id"] for n in nearby[3:8]]
 
     rid = str(uuid.uuid4())
     req = {
-        "id": rid,
-        "source_id": user["id"],
-        "source_username": user["username"],
-        "lat": body.lat,
-        "lng": body.lng,
-        "media_type": body.media_type,
-        "note": body.note,
-        "cost": cost,
-        "reward": reward,
-        "status": "pending",  # pending -> accepted -> delivered -> rated/expired
-        "candidates_tier1": tier1,
-        "candidates_tier2": tier2,
-        "tier": 1,
-        "accepted_by": None,
-        "accepted_by_username": None,
-        "media_base64": None,
-        "messages": [],
-        "rating": None,
+        "id": rid, "source_id": user["id"], "source_username": user["username"],
+        "lat": body.lat, "lng": body.lng,
+        "media_type": body.media_type, "note": body.note,
+        "cost": cost, "reward": reward,
+        "funding_source": funding,
+        "radius_m": body.radius_m,
+        "status": "pending",
+        "candidates_tier1": tier1, "candidates_tier2": tier2, "tier": 1,
+        "accepted_by": None, "accepted_by_username": None,
+        "media_base64": None, "messages": [], "rating": None,
+        "bounty": False,
         "created_at": now_utc(),
         "expires_at": (datetime.now(timezone.utc) + timedelta(hours=REQUEST_EXPIRY_HOURS)).isoformat()
     }
     await db.requests.insert_one(req)
-    # Escrow: deduct credits
-    await db.users.update_one({"id": user["id"]}, {"$inc": {"credits": -cost}})
+
+    # Escrow deduction
+    bucket = "promo_balance" if funding == "promo" else "cash_balance"
+    await db.users.update_one({"id": user["id"]}, {"$inc": {bucket: -cost}})
     await db.transactions.insert_one({
         "id": str(uuid.uuid4()), "user_id": user["id"], "type": "request_escrow",
-        "amount": -cost, "request_id": rid, "created_at": now_utc()
+        "amount": -cost, "balance_type": funding, "request_id": rid, "created_at": now_utc()
     })
     req.pop("_id", None)
+    req["candidates_count"] = len(nearby)
     return req
+
+@api_router.post("/requests/expand")
+async def expand_radius(body: AcceptIn, user=Depends(get_current_user)):
+    """Re-scan with 500m radius after no-match fallback."""
+    r = await db.requests.find_one({"id": body.request_id})
+    if not r: raise HTTPException(404, "Not found")
+    if r["source_id"] != user["id"]: raise HTTPException(403, "Not your request")
+    if r["status"] != "pending": raise HTTPException(400, "Already taken")
+    nearby = await find_candidates(r["lat"], r["lng"], EXPANDED_RADIUS_M, user["id"])
+    tier1 = [n["id"] for n in nearby[:3]]
+    tier2 = [n["id"] for n in nearby[3:8]]
+    await db.requests.update_one(
+        {"id": body.request_id},
+        {"$set": {"radius_m": EXPANDED_RADIUS_M, "candidates_tier1": tier1, "candidates_tier2": tier2, "expanded_at": now_utc()}}
+    )
+    return {"ok": True, "candidates_count": len(nearby), "radius_m": EXPANDED_RADIUS_M}
+
+@api_router.post("/requests/bounty")
+async def make_bounty(body: BountyCreateIn, user=Depends(get_current_user)):
+    """Convert pending request into a persistent map bounty for 2 hours."""
+    r = await db.requests.find_one({"id": body.request_id})
+    if not r: raise HTTPException(404, "Not found")
+    if r["source_id"] != user["id"]: raise HTTPException(403, "Not your request")
+    if r["status"] != "pending": raise HTTPException(400, "Already taken")
+    bounty_expires = (datetime.now(timezone.utc) + timedelta(hours=BOUNTY_DURATION_HOURS)).isoformat()
+    await db.requests.update_one(
+        {"id": body.request_id},
+        {"$set": {"bounty": True, "bounty_expires_at": bounty_expires, "candidates_tier1": [], "candidates_tier2": []}}
+    )
+    return {"ok": True, "bounty_expires_at": bounty_expires}
 
 @api_router.get("/requests/inbox")
 async def inbox(user=Depends(get_current_user)):
-    """Get pending requests where current user is a candidate"""
+    """Pending requests where this user is candidate OR active bounties within 100m."""
+    now = datetime.now(timezone.utc)
+    items = []
+
+    # Tier-1/2 candidate matches
     cursor = db.requests.find({
         "status": "pending",
-        "$or": [
-            {"candidates_tier1": user["id"]},
-            {"candidates_tier2": user["id"]}
-        ]
+        "$or": [{"candidates_tier1": user["id"]}, {"candidates_tier2": user["id"]}]
     }, {"_id": 0}).sort("created_at", -1)
-    items = await cursor.to_list(50)
-    # Filter expired
-    now = datetime.now(timezone.utc)
-    valid = []
-    for r in items:
-        created = datetime.fromisoformat(r["created_at"])
-        age = (now - created).total_seconds()
-        # tier1 only sees if age < 15s, after that tier2 sees too
-        if user["id"] in r["candidates_tier1"]:
-            valid.append(r)
-        elif age > 15 and user["id"] in r["candidates_tier2"]:
-            valid.append(r)
-    return valid
+    async for r in cursor:
+        age = (now - datetime.fromisoformat(r["created_at"])).total_seconds()
+        if user["id"] in r.get("candidates_tier1", []):
+            items.append(r)
+        elif age > 15 and user["id"] in r.get("candidates_tier2", []):
+            items.append(r)
+
+    # Bounties within 100m of current location
+    if user.get("lat") is not None:
+        bcursor = db.requests.find({"status": "pending", "bounty": True}, {"_id": 0})
+        async for b in bcursor:
+            exp = b.get("bounty_expires_at")
+            if exp and datetime.fromisoformat(exp) < now: continue
+            if haversine_m(user["lat"], user["lng"], b["lat"], b["lng"]) <= DEFAULT_RADIUS_M:
+                if not any(x["id"] == b["id"] for x in items):
+                    items.append(b)
+    return items
 
 @api_router.get("/requests/my")
 async def my_requests(user=Depends(get_current_user)):
-    """Requests I created as source"""
     cursor = db.requests.find({"source_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(50)
     return await cursor.to_list(50)
 
 @api_router.get("/requests/active")
 async def active_requests(user=Depends(get_current_user)):
-    """Requests I accepted as receiver"""
     cursor = db.requests.find({"accepted_by": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(50)
     return await cursor.to_list(50)
 
 @api_router.get("/requests/{rid}")
 async def get_request(rid: str, user=Depends(get_current_user)):
     r = await db.requests.find_one({"id": rid}, {"_id": 0})
-    if not r:
-        raise HTTPException(404, "Not found")
+    if not r: raise HTTPException(404, "Not found")
     r = await maybe_auto_resolve(r)
     return r
 
 @api_router.post("/requests/accept")
 async def accept(body: AcceptIn, user=Depends(get_current_user)):
-    # Atomic update prevents race conditions
+    # Multi-claim check
+    active = await db.requests.count_documents({"accepted_by": user["id"], "status": "accepted"})
+    if active >= MAX_SIMULTANEOUS_TASKS:
+        raise HTTPException(409, f"You already have {MAX_SIMULTANEOUS_TASKS} active tasks. Deliver one first.")
     res = await db.requests.update_one(
         {"id": body.request_id, "status": "pending", "accepted_by": None},
-        {"$set": {
-            "status": "accepted",
-            "accepted_by": user["id"],
-            "accepted_by_username": user["username"],
-            "accepted_at": now_utc()
-        }}
+        {"$set": {"status": "accepted", "accepted_by": user["id"], "accepted_by_username": user["username"], "accepted_at": now_utc()}}
     )
     if res.modified_count == 0:
         raise HTTPException(409, "Already taken or unavailable")
-    r = await db.requests.find_one({"id": body.request_id}, {"_id": 0})
-    return r
+    return await db.requests.find_one({"id": body.request_id}, {"_id": 0})
 
 @api_router.post("/requests/deliver")
 async def deliver(body: DeliverIn, user=Depends(get_current_user)):
     r = await db.requests.find_one({"id": body.request_id})
-    if not r:
-        raise HTTPException(404, "Not found")
-    if r["accepted_by"] != user["id"]:
-        raise HTTPException(403, "Not your task")
-    if r["status"] != "accepted":
-        raise HTTPException(400, "Invalid state")
-    # Blur check for photos
+    if not r: raise HTTPException(404, "Not found")
+    if r["accepted_by"] != user["id"]: raise HTTPException(403, "Not your task")
+    if r["status"] != "accepted": raise HTTPException(400, "Invalid state")
     score = blur_score(body.media_base64)
     if score is not None and score < BLUR_THRESHOLD:
-        raise HTTPException(400, f"Photo is too blurry (sharpness {score:.0f} < {BLUR_THRESHOLD:.0f}). Please retake.")
-    msg = {
-        "id": str(uuid.uuid4()),
-        "from_id": user["id"],
-        "from_username": user["username"],
-        "type": r["media_type"],
-        "media_base64": body.media_base64,
-        "created_at": now_utc(),
-    }
+        raise HTTPException(400, f"Photo too blurry (sharpness {score:.0f} < {BLUR_THRESHOLD:.0f}). Please retake.")
+    msg = {"id": str(uuid.uuid4()), "from_id": user["id"], "from_username": user["username"],
+           "type": r["media_type"], "media_base64": body.media_base64, "created_at": now_utc()}
     await db.requests.update_one(
         {"id": body.request_id},
         {"$set": {"status": "delivered", "media_base64": body.media_base64, "delivered_at": now_utc(), "blur_score": score},
@@ -378,99 +399,81 @@ async def deliver(body: DeliverIn, user=Depends(get_current_user)):
 @api_router.post("/requests/chat")
 async def send_chat(body: TextMessageIn, user=Depends(get_current_user)):
     r = await db.requests.find_one({"id": body.request_id})
-    if not r:
-        raise HTTPException(404, "Not found")
+    if not r: raise HTTPException(404, "Not found")
     if user["id"] not in (r["source_id"], r.get("accepted_by")):
         raise HTTPException(403, "Not part of this task")
     if r["status"] not in ("accepted", "delivered"):
         raise HTTPException(400, "Chat unavailable")
-    msg = {
-        "id": str(uuid.uuid4()),
-        "from_id": user["id"],
-        "from_username": user["username"],
-        "type": "text",
-        "text": body.text,
-        "created_at": now_utc(),
-    }
+    msg = {"id": str(uuid.uuid4()), "from_id": user["id"], "from_username": user["username"],
+           "type": "text", "text": body.text, "created_at": now_utc()}
     await db.requests.update_one({"id": body.request_id}, {"$push": {"messages": msg}})
     return msg
 
 @api_router.post("/requests/extra-media")
 async def extra_media(body: ExtraMediaIn, user=Depends(get_current_user)):
-    """Agent sends additional media after initial delivery. Source pays per extra."""
     r = await db.requests.find_one({"id": body.request_id})
-    if not r:
-        raise HTTPException(404, "Not found")
-    if r.get("accepted_by") != user["id"]:
-        raise HTTPException(403, "Only the assigned agent can send extra media")
-    if r["status"] != "delivered":
-        raise HTTPException(400, "Initial delivery required first")
-
-    # Blur check for extra photos
+    if not r: raise HTTPException(404, "Not found")
+    if r.get("accepted_by") != user["id"]: raise HTTPException(403, "Only assigned agent")
+    if r["status"] != "delivered": raise HTTPException(400, "Initial delivery first")
     score = blur_score(body.media_base64)
     if score is not None and score < BLUR_THRESHOLD:
-        raise HTTPException(400, f"Photo is too blurry (sharpness {score:.0f}). Please retake.")
-
+        raise HTTPException(400, f"Photo too blurry (sharpness {score:.0f}).")
     cost = 5 if body.media_type == 'photo' else 10
     reward = 3 if body.media_type == 'photo' else 5
+    bucket = "promo_balance" if r.get("funding_source") == "promo" else "cash_balance"
     source = await db.users.find_one({"id": r["source_id"]})
-    if source["credits"] < cost:
-        raise HTTPException(402, "Source has insufficient credits for extra media")
-
-    # Deduct from source, credit agent immediately (no escrow for extras)
-    await db.users.update_one({"id": r["source_id"]}, {"$inc": {"credits": -cost}})
-    await db.users.update_one({"id": user["id"]}, {"$inc": {"credits": reward}})
-    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": r["source_id"], "type": "extra_media", "amount": -cost, "request_id": body.request_id, "created_at": now_utc()})
-    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "extra_reward", "amount": reward, "request_id": body.request_id, "created_at": now_utc()})
-
-    msg = {
-        "id": str(uuid.uuid4()),
-        "from_id": user["id"],
-        "from_username": user["username"],
-        "type": body.media_type,
-        "media_base64": body.media_base64,
-        "created_at": now_utc(),
-    }
+    if source.get(bucket, 0) < cost:
+        raise HTTPException(402, "Source has insufficient balance for extra media")
+    await db.users.update_one({"id": r["source_id"]}, {"$inc": {bucket: -cost}})
+    await db.users.update_one({"id": user["id"]}, {"$inc": {bucket: reward}})
+    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": r["source_id"], "type": "extra_media",
+        "amount": -cost, "balance_type": bucket.replace("_balance", ""), "request_id": body.request_id, "created_at": now_utc()})
+    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "extra_reward",
+        "amount": reward, "balance_type": bucket.replace("_balance", ""), "request_id": body.request_id, "created_at": now_utc()})
+    msg = {"id": str(uuid.uuid4()), "from_id": user["id"], "from_username": user["username"],
+           "type": body.media_type, "media_base64": body.media_base64, "created_at": now_utc()}
     await db.requests.update_one({"id": body.request_id}, {"$push": {"messages": msg}})
     return {"ok": True, "message": msg, "charged": cost}
 
 @api_router.post("/requests/rate")
 async def rate(body: RateIn, user=Depends(get_current_user)):
     r = await db.requests.find_one({"id": body.request_id})
-    if not r:
-        raise HTTPException(404, "Not found")
-    if r["source_id"] != user["id"]:
-        raise HTTPException(403, "Only source can rate")
-    if r["status"] != "delivered":
-        raise HTTPException(400, "Not delivered yet")
+    if not r: raise HTTPException(404, "Not found")
+    if r["source_id"] != user["id"]: raise HTTPException(403, "Only source can rate")
+    if r["status"] != "delivered": raise HTTPException(400, "Not delivered yet")
+    await _release_to_receiver(r, body.stars, auto=False)
+    receiver = await db.users.find_one({"id": r["accepted_by"]})
+    return {"ok": True, "new_rating_avg": receiver["rating_avg"]}
 
-    # Release escrow to receiver
-    receiver_id = r["accepted_by"]
-    reward = r["reward"]
-    await db.users.update_one({"id": receiver_id}, {"$inc": {"credits": reward, "tasks_done": 1}})
-    await db.transactions.insert_one({
-        "id": str(uuid.uuid4()), "user_id": receiver_id, "type": "task_reward",
-        "amount": reward, "request_id": body.request_id, "created_at": now_utc()
-    })
-    # Update receiver rating
-    receiver = await db.users.find_one({"id": receiver_id})
-    old_avg = receiver.get("rating_avg", 5.0)
-    old_count = receiver.get("rating_count", 0)
+@api_router.post("/requests/reject")
+async def reject_delivery(body: RejectIn, user=Depends(get_current_user)):
+    r = await db.requests.find_one({"id": body.request_id})
+    if not r: raise HTTPException(404, "Not found")
+    if r["source_id"] != user["id"]: raise HTTPException(403, "Only source can reject")
+    if r["status"] != "delivered": raise HTTPException(400, "Nothing to reject")
+    if r.get("rejected"): raise HTTPException(400, "Already rejected")
+    bucket = "promo_balance" if r.get("funding_source") == "promo" else "cash_balance"
+    await db.users.update_one({"id": user["id"]}, {"$inc": {bucket: r["cost"]}})
+    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "refund_rejected",
+        "amount": r["cost"], "balance_type": bucket.replace("_balance", ""), "request_id": body.request_id, "created_at": now_utc()})
+    receiver = await db.users.find_one({"id": r["accepted_by"]})
+    old_avg, old_count = receiver.get("rating_avg", 5.0), receiver.get("rating_count", 0)
     new_count = old_count + 1
-    new_avg = (old_avg * old_count + body.stars) / new_count
-    await db.users.update_one({"id": receiver_id}, {"$set": {"rating_avg": new_avg, "rating_count": new_count}})
-
-    await db.requests.update_one(
-        {"id": body.request_id},
-        {"$set": {"status": "rated", "rating": body.stars}}
-    )
-    return {"ok": True, "new_rating_avg": new_avg}
+    new_avg = (old_avg * old_count + 1) / new_count
+    await db.users.update_one({"id": r["accepted_by"]}, {"$set": {"rating_avg": new_avg, "rating_count": new_count}})
+    await db.requests.update_one({"id": body.request_id},
+        {"$set": {"status": "rejected", "rejected": True, "rejected_at": now_utc(), "reject_reason": body.reason}})
+    return {"ok": True, "refunded": r["cost"], "bucket": bucket.replace("_balance", "")}
 
 # ---------- WALLET ----------
 @api_router.get("/wallet/balance")
 async def balance(user=Depends(get_current_user)):
-    full = await db.users.find_one({"id": user["id"]}, {"_id": 0, "credits": 1})
-    return {"credits": full["credits"]}
+    full = await db.users.find_one({"id": user["id"]}, {"_id": 0, "promo_balance": 1, "cash_balance": 1, "upi_id": 1})
+    return {
+        "promo_balance": full.get("promo_balance", 0),
+        "cash_balance": full.get("cash_balance", 0),
+        "upi_id": full.get("upi_id")
+    }
 
 @api_router.get("/wallet/transactions")
 async def transactions(user=Depends(get_current_user)):
@@ -479,61 +482,45 @@ async def transactions(user=Depends(get_current_user)):
 
 @api_router.post("/wallet/topup")
 async def topup(body: TopUpIn, user=Depends(get_current_user)):
-    # MOCKED Razorpay
+    """MOCKED Razorpay - adds to CASH balance only (real money in)."""
     amount = int(body.package)
-    await db.users.update_one({"id": user["id"]}, {"$inc": {"credits": amount}})
-    await db.transactions.insert_one({
-        "id": str(uuid.uuid4()), "user_id": user["id"], "type": "topup_mock",
-        "amount": amount, "created_at": now_utc()
-    })
-    full = await db.users.find_one({"id": user["id"]}, {"_id": 0, "credits": 1})
-    return {"ok": True, "credits": full["credits"], "mock": True}
+    await db.users.update_one({"id": user["id"]}, {"$inc": {"cash_balance": amount}})
+    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "topup_mock",
+        "amount": amount, "balance_type": "cash", "created_at": now_utc()})
+    full = await db.users.find_one({"id": user["id"]}, {"_id": 0, "cash_balance": 1})
+    return {"ok": True, "cash_balance": full["cash_balance"], "mock": True}
 
-@api_router.post("/requests/reject")
-async def reject(body: RejectIn, user=Depends(get_current_user)):
-    """Source rejects delivery (wrong content). Refunds escrow, penalises agent rating."""
-    r = await db.requests.find_one({"id": body.request_id})
-    if not r:
-        raise HTTPException(404, "Not found")
-    if r["source_id"] != user["id"]:
-        raise HTTPException(403, "Only source can reject")
-    if r["status"] != "delivered":
-        raise HTTPException(400, "Nothing to reject")
-    if r.get("rejected"):
-        raise HTTPException(400, "Already rejected once")
+@api_router.post("/wallet/bank")
+async def set_bank(body: BankIn, user=Depends(get_current_user)):
+    await db.users.update_one({"id": user["id"]}, {"$set": {"upi_id": body.upi_id}})
+    return {"ok": True, "upi_id": body.upi_id}
 
-    # Refund escrow to source
-    await db.users.update_one({"id": user["id"]}, {"$inc": {"credits": r["cost"]}})
-    await db.transactions.insert_one({
-        "id": str(uuid.uuid4()), "user_id": user["id"], "type": "refund_rejected",
-        "amount": r["cost"], "request_id": body.request_id, "created_at": now_utc()
+@api_router.post("/wallet/withdraw")
+async def withdraw(body: WithdrawIn, user=Depends(get_current_user)):
+    """MOCKED Razorpay IMPS/UPI payout. Only cash_balance can be withdrawn."""
+    full = await db.users.find_one({"id": user["id"]})
+    if not full.get("upi_id"):
+        raise HTTPException(400, "Add UPI ID first (Wallet → Bank)")
+    if body.amount < MIN_WITHDRAW_INR:
+        raise HTTPException(400, f"Minimum withdrawal is ₹{MIN_WITHDRAW_INR}")
+    if full.get("cash_balance", 0) < body.amount:
+        raise HTTPException(400, f"Insufficient cash balance. Note: promo credits cannot be withdrawn.")
+    await db.users.update_one({"id": user["id"]}, {"$inc": {"cash_balance": -body.amount}})
+    payout_id = f"po_mock_{uuid.uuid4().hex[:10]}"
+    await db.payouts.insert_one({
+        "id": payout_id, "user_id": user["id"], "amount": body.amount,
+        "upi_id": full["upi_id"], "status": "processed_mock", "created_at": now_utc()
     })
-    # Penalise receiver rating (1 star equivalent)
-    receiver_id = r["accepted_by"]
-    receiver = await db.users.find_one({"id": receiver_id})
-    old_avg = receiver.get("rating_avg", 5.0); old_count = receiver.get("rating_count", 0)
-    new_count = old_count + 1
-    new_avg = (old_avg * old_count + 1) / new_count
-    await db.users.update_one({"id": receiver_id}, {"$set": {"rating_avg": new_avg, "rating_count": new_count}})
-    await db.requests.update_one(
-        {"id": body.request_id},
-        {"$set": {"status": "rejected", "rejected": True, "rejected_at": now_utc(), "reject_reason": body.reason}}
-    )
-    return {"ok": True, "refunded": r["cost"]}
+    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "withdraw_mock",
+        "amount": -body.amount, "balance_type": "cash", "payout_id": payout_id, "created_at": now_utc()})
+    return {"ok": True, "payout_id": payout_id, "amount": body.amount, "upi_id": full["upi_id"], "mock": True}
 
 @api_router.get("/")
 async def root():
     return {"app": "pin1", "status": "live"}
 
 app.include_router(api_router)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
