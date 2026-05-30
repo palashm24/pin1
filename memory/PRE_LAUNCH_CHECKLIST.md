@@ -1,0 +1,98 @@
+# pin1 — Pre-Launch Checklist
+_Living document. Tick items only when truly production-grade. Update on every meaningful change._
+
+Legend: ✅ done · 🟡 in progress · 🔴 not started · ⚠️ partially done / needs polish
+
+---
+
+## 1. Functionality must be REAL (no mocks in shipped build)
+- 🟡 Razorpay top-up — currently MOCKED (`/api/wallet/topup` returns `mock: true`). MUST replace with real integration before launch.
+- 🟡 Razorpay withdrawal (UPI/IMPS payout) — currently MOCKED. MUST replace.
+- 🟡 Push notifications — Expo push token registration works, but needs `google-services.json` (Android) + APNs key (iOS) wired through Emergent push or Firebase before store submission.
+- 🔴 Background geofencing (`expo-background-task`) — foreground only today. Required so bounty alerts fire when app is backgrounded.
+- 🔴 Guest mode + Google email + Phone OTP auth — currently username/password only.
+- 🔴 Real SMS provider for OTP (Twilio / MSG91 / Firebase Phone Auth) — must not be a fake code.
+- ⚠️ Camera live-only capture works, but verify on real iOS/Android devices (not just web/Expo Go).
+- ⚠️ Anti-screenshot / screen-record protection — verify on real iOS (FLAG_SECURE is Android-only; iOS needs blur-on-snapshot).
+
+## 2. Look & feel — no "demo app" smell
+- 🔴 Replace `pin1` placeholder app icon with a finalized 1024×1024 icon (no Expo default).
+- 🔴 Adaptive icon for Android (foreground + monochrome) in `app.json`.
+- 🔴 Splash screen image (light + dark) — not the Expo splash.
+- 🔴 Onboarding carousel (3 slides max) introducing: Radar → Request → Live capture → Earn.
+- ⚠️ Empty states for every list (inbox, feed, transactions, rewards, inbox messages) with friendly copy + CTA — partly done.
+- ⚠️ Error states for: no internet, location denied, camera denied, server down — partly done.
+- 🔴 Skeleton / shimmer loading for map and feed (not raw spinners).
+- 🔴 Haptic feedback on key actions (accept task, deliver, claim reward) via `expo-haptics`.
+- ⚠️ Migrate deprecated `shadow*` style props → `boxShadow` (warns in console).
+- ⚠️ Migrate deprecated `props.pointerEvents` → `style.pointerEvents`.
+- 🔴 Verify typography scale + safe-area handling on iPhone SE (smallest) and Pixel Fold (largest).
+- 🔴 Dark-mode pass OR explicit "light-only" lock in `app.json` (`userInterfaceStyle`).
+
+## 3. Trust & safety (mandatory for store review)
+- 🔴 Content moderation pipeline for delivered media (auto-blur faces / NSFW filter OR user report+manual review).
+- 🔴 Report user / Report task flow with backend persistence and admin review queue.
+- 🔴 Block user functionality (and respect block list in matching).
+- 🔴 In-app "Delete account" + data erasure endpoint (Apple requires this since iOS 16).
+- 🔴 Terms of Service + Privacy Policy hosted pages and linked in Profile + Signup screens.
+- 🔴 Age gate (13+ / 17+) on signup, since user-generated media is involved.
+- 🔴 EULA acknowledging zero-tolerance for objectionable content (Apple Guideline 1.2).
+
+## 4. Permissions copy (App Store will reject vague strings)
+- ⚠️ `NSCameraUsageDescription` — "Scan the world live for requests" style benefit-first copy.
+- ⚠️ `NSMicrophoneUsageDescription` — only if video w/ audio is enabled.
+- ⚠️ `NSLocationWhenInUseUsageDescription` — "Match you with nearby live requests".
+- 🔴 `NSLocationAlwaysAndWhenInUseUsageDescription` — required ONLY if background geofence is enabled.
+- ⚠️ `NSPhotoLibraryUsageDescription` — only if we let users save delivered media (decide).
+- ✅ `expo.android.permissions` populated (verify in app.json).
+
+## 5. Backend hardening
+- 🔴 Rate-limiting on `/auth/login`, `/auth/signup`, OTP send (e.g. slowapi).
+- 🔴 Input validation: max note length, profanity filter on note + chat.
+- 🔴 Image base64 size cap on `/requests/deliver` and `/requests/extra-media` (currently unbounded).
+- 🔴 MongoDB indexes on `requests.status`, `requests.bounty`, `users.lat/lng` for query speed.
+- 🔴 Replace `passlib` bcrypt warning by pinning compatible `bcrypt` version (cosmetic but noisy in logs).
+- 🔴 Secrets audit — no API keys in repo, all via `.env`.
+- 🔴 Structured logging (request ID + user ID) for support debugging.
+- 🔴 Health-check endpoint with DB ping for uptime monitors.
+
+## 6. Performance
+- 🔴 Map markers virtualization if bounties > 50 (currently render all).
+- 🔴 Cache OpenStreetMap Nominatim search results (it's rate-limited / slow / shows their attribution).
+- 🔴 Image compression before base64 upload (target <500KB per photo).
+- 🔴 Lazy-load `react-native-maps` only on Radar tab.
+- 🔴 Verify cold-start time < 3s on a mid-range Android (Pixel 4a class).
+
+## 7. Store assets
+- 🔴 Screenshots: iPhone 6.7" + 6.5" + 5.5", iPad 12.9" (if iPad supported), Android phone + 10" tablet.
+- 🔴 App preview video (15–30s) — required for high conversion.
+- 🔴 Short description (80 chars), long description (4000 chars), keywords (100 chars).
+- 🔴 Feature graphic 1024×500 (Play Store).
+- 🔴 Promotional text 170 chars (iOS).
+- 🔴 Localization decision — at minimum English; consider Hindi if India is launch market.
+
+## 8. Legal / compliance
+- 🔴 Privacy Policy URL (must list every SDK collecting data: Razorpay, Expo, Firebase, etc.).
+- 🔴 Apple Privacy Nutrition Label answers (Data Linked to User, Data Used to Track You).
+- 🔴 Google Play Data Safety form answers.
+- 🔴 GST registration mention if cash withdrawals to Indian users (per Razorpay payout rules).
+- 🔴 Razorpay business approval (you already cleared the Carrd hurdle — keep that confirmation safe).
+
+## 9. Telemetry & analytics
+- 🔴 Crash reporting (Sentry / Bugsnag).
+- 🔴 Funnel analytics: signup → first request → first delivery → first withdrawal.
+- 🔴 Optional: in-app feedback widget (shake-to-feedback).
+
+## 10. Pre-submission smoke test
+- 🔴 Sign up → request → another device accepts → live capture → deliver → chat → withdraw — end-to-end on REAL devices, both Android + iOS.
+- 🔴 Airplane mode mid-flow — graceful errors, no crashes.
+- 🔴 Force-kill app during camera record — recovers without crash.
+- 🔴 Run on 2GB RAM Android (low-tier) — no jank, no OOM.
+- 🔴 TestFlight + internal Play track distribution with at least 5 testers.
+
+---
+
+### 🎯 Definition of "Ready to Submit"
+> Every item in sections 1, 3, 4, 7, 8 is ✅ or marked **N/A with justification**, plus at minimum 80% of sections 2, 5, 6, 9, 10. No 🔴 in section 1 (no mocked features). Crash-free run for 24h on 5 test devices.
+
+_Last updated: 2026-05-30 (after bounty pins / stacked cards / geofence shipped)_
