@@ -83,13 +83,19 @@ export default function Feed() {
         ))}
       </View>
       <FlatList
-        data={items}
+        data={tab === 'active' ? [] : items}
         keyExtractor={(i) => i.id}
         renderItem={renderItem}
         contentContainerStyle={{ padding: 16, gap: 12 }}
         ListHeaderComponent={tab === 'active' && items.length > 0 ? <ActiveStack items={items} onOpen={(id) => router.push(`/task/${id}`)} /> : null}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={C.primary} />}
-        ListEmptyComponent={<Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>No tasks yet</Text>}
+        ListEmptyComponent={
+          tab === 'active' && items.length === 0
+            ? <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>No active tasks. Accept one from INCOMING.</Text>
+            : tab !== 'active'
+              ? <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>No tasks yet</Text>
+              : null
+        }
       />
     </SafeAreaView>
   );
