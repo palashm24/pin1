@@ -88,7 +88,7 @@ export default function Profile() {
               <Text style={s.bentoLabel}>TASKS</Text>
             </View>
             <View style={s.bentoCard}>
-              <Text style={[s.bentoNum, { color: C.primary }]}>{(u?.promo_balance ?? 0) + (u?.cash_balance ?? 0)}</Text>
+              <Text style={[s.bentoNum, { color: C.primary }]}>{((user as any)?.promo_balance ?? 0) + ((user as any)?.cash_balance ?? 0)}</Text>
               <Text style={s.bentoLabel}>CREDITS</Text>
             </View>
           </View>
