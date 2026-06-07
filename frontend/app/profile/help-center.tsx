@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
-import { Stack } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import ScreenHeader from '../../src/ScreenHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 
@@ -22,8 +23,9 @@ export default function HelpCenter() {
   const [q, setQ] = useState('');
   const filtered = FAQS.filter(f => f.q.toLowerCase().includes(q.toLowerCase()) || f.a.toLowerCase().includes(q.toLowerCase()));
   return (
-    <>
-      <Stack.Screen options={{ title: 'Help Center' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
+
+      <ScreenHeader title="Help Center" />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <View style={s.search}>
           <Ionicons name="search" size={18} color={C.textMuted} />
@@ -40,7 +42,7 @@ export default function HelpCenter() {
           </TouchableOpacity>
         ))}
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 

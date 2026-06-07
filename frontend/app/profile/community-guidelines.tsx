@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { Stack } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import ScreenHeader from '../../src/ScreenHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 
@@ -17,8 +18,9 @@ const RULES = [
 
 export default function Community() {
   return (
-    <>
-      <Stack.Screen options={{ title: 'Community Guidelines' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
+
+      <ScreenHeader title="Community Guidelines" />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <View style={s.hero}>
           <Ionicons name="people-circle" size={36} color={C.primary} />
@@ -38,7 +40,7 @@ export default function Community() {
         ))}
         <Text style={s.footer}>Last updated: Feb 2026</Text>
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 

@@ -7,6 +7,7 @@ import { C } from '../../src/theme';
 import api from '../../src/api';
 import SpotCard from '../../src/SpotCard';
 import { SpotPost } from '../../src/spot';
+import ScreenHeader from '../../src/ScreenHeader';
 
 export default function SpotCluster() {
   const { lat, lng, label } = useLocalSearchParams<{ lat: string; lng: string; label?: string }>();
@@ -32,23 +33,13 @@ export default function SpotCluster() {
   const hotCount = posts.filter(p => p.is_hot).length;
 
   return (
-    <SafeAreaView style={s.container} edges={['top']}>
+    <SafeAreaView style={s.container} edges={['bottom']}>
       <Stack.Screen options={{ headerShown: false }} />
-      <View style={s.header}>
-        <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-          <Ionicons name="chevron-back" size={24} color={C.text} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={s.label}>SPOT TIMELINE</Text>
-          <Text style={s.title} numberOfLines={1}>{label || `${parseFloat(lat || '0').toFixed(4)}, ${parseFloat(lng || '0').toFixed(4)}`}</Text>
-        </View>
-        {hotCount > 0 && (
-          <View style={s.liveBadge}>
-            <View style={s.liveDot} />
-            <Text style={s.liveText}>{hotCount} LIVE</Text>
-          </View>
-        )}
-      </View>
+      <ScreenHeader
+        title="SPOT TIMELINE"
+        subtitle={label || `${parseFloat(lat || '0').toFixed(4)}, ${parseFloat(lng || '0').toFixed(4)}`}
+        rightAction={hotCount > 0 ? { icon: 'radio', onPress: () => {}, testID: 'live-count' } : undefined}
+      />
 
       {loading ? (
         <View style={s.center}><ActivityIndicator color={C.primary} /></View>

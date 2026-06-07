@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Stack } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import ScreenHeader from '../../src/ScreenHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 
@@ -20,8 +21,9 @@ const LANGS = [
 export default function Language() {
   const [selected, setSelected] = useState('en');
   return (
-    <>
-      <Stack.Screen options={{ title: 'App Language' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
+
+      <ScreenHeader title="App Language" />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <Text style={s.section}>SELECT YOUR LANGUAGE</Text>
         {LANGS.map(l => (
@@ -40,7 +42,7 @@ export default function Language() {
           More languages coming soon
         </Text>
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 

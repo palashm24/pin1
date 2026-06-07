@@ -1,8 +1,9 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { C } from '../../src/theme';
+import ScreenHeader from '../../src/ScreenHeader';
 
 const MESSAGES = [
   { id: '1', title: 'Welcome to pin1!', body: 'You got 100 free credits. Try requesting your first live photo around you.', time: 'Just now', unread: true, icon: 'sparkles' },
@@ -12,8 +13,8 @@ const MESSAGES = [
 
 export default function Inbox() {
   return (
-    <>
-      <Stack.Screen options={{ title: 'Inbox' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
+      <ScreenHeader title="Inbox" />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         {MESSAGES.map(m => (
           <View key={m.id} style={[s.card, m.unread && s.cardUnread]}>
@@ -32,7 +33,7 @@ export default function Inbox() {
           That's everything for now
         </Text>
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 

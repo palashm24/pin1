@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Switch, Alert, TouchableOpacity } from 'react-native';
-import { Stack } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import ScreenHeader from '../../src/ScreenHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 
@@ -19,8 +20,9 @@ export default function Security() {
   };
 
   return (
-    <>
-      <Stack.Screen options={{ title: 'Security' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
+
+      <ScreenHeader title="Security" />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <Text style={s.section}>UNLOCK</Text>
         <View style={s.row}>
@@ -68,7 +70,7 @@ export default function Security() {
           <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
         </TouchableOpacity>
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 

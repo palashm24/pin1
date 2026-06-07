@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { Stack } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import ScreenHeader from '../../src/ScreenHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -19,8 +20,9 @@ export default function Rewards() {
     { icon: 'rocket', title: 'First Task Bonus', sub: 'Complete your first delivery', value: '+25' },
   ];
   return (
-    <>
-      <Stack.Screen options={{ title: 'Rewards' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
+
+      <ScreenHeader title="Rewards" />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <Animated.View entering={FadeInDown.duration(400)} style={s.hero}>
           <Ionicons name="ribbon" size={32} color="#FFFFFF" />
@@ -56,7 +58,7 @@ export default function Rewards() {
           </Animated.View>
         ))}
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 

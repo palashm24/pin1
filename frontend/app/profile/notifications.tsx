@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Switch } from 'react-native';
-import { Stack } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import ScreenHeader from '../../src/ScreenHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 
@@ -16,8 +17,9 @@ const ROWS = [
 export default function Notifications() {
   const [state, setState] = useState<Record<string, boolean>>({ tasks: true, updates: true, wallet: true, promos: true, inbox: false, community: true });
   return (
-    <>
-      <Stack.Screen options={{ title: 'Notifications' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
+
+      <ScreenHeader title="Notifications" />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <Text style={s.section}>PUSH NOTIFICATIONS</Text>
         {ROWS.map(r => (
@@ -39,7 +41,7 @@ export default function Notifications() {
           Manage system permissions in your phone Settings.
         </Text>
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 

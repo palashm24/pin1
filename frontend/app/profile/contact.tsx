@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
-import { Stack } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import ScreenHeader from '../../src/ScreenHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 
@@ -15,8 +16,9 @@ export default function ContactUs() {
   };
 
   return (
-    <>
-      <Stack.Screen options={{ title: 'Contact Us' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
+
+      <ScreenHeader title="Contact Us" />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <Text style={s.section}>REACH OUT</Text>
         <View style={s.row}>
@@ -49,7 +51,7 @@ export default function ContactUs() {
           <Text style={s.btnText}>SEND</Text>
         </TouchableOpacity>
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 

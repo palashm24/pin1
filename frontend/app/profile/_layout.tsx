@@ -1,14 +1,18 @@
 import { Stack } from 'expo-router';
 import { C } from '../../src/theme';
 
+/**
+ * Profile sub-stack. Header is disabled globally here because we render a
+ * custom <ScreenHeader> inside each screen — this guarantees the back button
+ * is always visible on iOS Expo Go (which sometimes hides the native nav
+ * header behind the notch) and looks identical on Android and web.
+ */
 export default function ProfileLayout() {
   return (
     <Stack screenOptions={{
-      headerStyle: { backgroundColor: C.bg },
-      headerTintColor: C.text,
-      headerTitleStyle: { fontWeight: '800', letterSpacing: 0.5 },
-      headerShadowVisible: false,
+      headerShown: false,
       contentStyle: { backgroundColor: C.bg },
+      animation: 'slide_from_right',
     }} />
   );
 }

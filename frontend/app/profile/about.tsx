@@ -1,13 +1,15 @@
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking } from 'react-native';
-import { Stack } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import ScreenHeader from '../../src/ScreenHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
 
 export default function About() {
   return (
-    <>
-      <Stack.Screen options={{ title: 'About' }} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
+
+      <ScreenHeader title="About" />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <View style={s.hero}>
           <View style={s.logo}><Text style={s.logoText}>p1</Text></View>
@@ -42,7 +44,7 @@ export default function About() {
 
         <Text style={s.footer}>© 2026 pin1 Labs Pvt. Ltd. · Made with 💚 in India</Text>
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 
