@@ -31,12 +31,13 @@ Legend: ✅ done · 🟡 in progress · 🔴 not started · ⚠️ partially don
 
 ## 3. Trust & safety (mandatory for store review)
 - 🔴 Content moderation pipeline for delivered media (auto-blur faces / NSFW filter OR user report+manual review).
-- 🔴 Report user / Report task flow with backend persistence and admin review queue.
+- ⚠️ Report user / Report task flow — **Spot Feed posts** now have report-and-auto-hide (3 flags). Still need report-user / report-direct-request.
 - 🔴 Block user functionality (and respect block list in matching).
 - 🔴 In-app "Delete account" + data erasure endpoint (Apple requires this since iOS 16).
 - 🔴 Terms of Service + Privacy Policy hosted pages and linked in Profile + Signup screens.
 - 🔴 Age gate (13+ / 17+) on signup, since user-generated media is involved.
 - 🔴 EULA acknowledging zero-tolerance for objectionable content (Apple Guideline 1.2).
+- ✅ Spot Feed anonymity — `receiver_id` is **never** exposed to clients (verified by tests).
 
 ## 4. Permissions copy (App Store will reject vague strings)
 - ⚠️ `NSCameraUsageDescription` — "Scan the world live for requests" style benefit-first copy.
