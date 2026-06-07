@@ -1,0 +1,45 @@
+{
+  "summary": "Tested both backend (pytest, 23/23 passing for Spot Feed) and frontend (web preview). All pin1 Spot Feed (Time-Capsule) endpoints validated end-to-end: POST /spot/publish gating (only rated-request receiver, single-publish-per-request, 403 for source, 400 before rating, response shape with zeroed reactions, expires_at == created_at + 24h, receiver_id never exposed); GET /spot/nearby cluster grouping within 50m, hot=true flag for <1h posts, 5km filter, removed posts excluded; GET /spot/cluster lists posts within 50m, never exposes receiver_id, can_remove true only for source; GET /spot/live-now <1h within 5km with limit param respected; GET /spot/feed global recent excluding removed; GET /spot/{id} increments view_count for non-receiver only (receiver fetch yields no increment); POST /spot/react toggle, 400 on self-react, 422 on invalid emoji, exact +5 promo bonus to receiver when total reactions across emojis hits 10 (and idempotent - no double-award); POST /spot/flag idempotent for same user, auto-removes at 3 flags (404 on subsequent GET, absent from feed); DELETE /spot/{id} source-only (receiver gets 403); GET /api/requests/{rid} correctly exposes spot_published and spot_post_id (false/null pre-publish, true/<uuid> after). 24h TTL simulated by writing expires_at into the past directly into MongoDB and verifying spot disappears from /spot/{id}, /spot/feed, and /spot/nearby. Frontend (Expo web): logged in as agent_one, navigated to Radar/Map tab, web preview correctly shows the placeholder 'RADAR · NATIVE ONLY' (map is native-only as documented), and the SpotSheet bottom sheet header reads 'SPOT FEED · 15 in last 24h' with a chevron toggle. Tapping the spot-sheet-toggle expands the sheet to reveal 'NEARBY · LIVE' / 'WORLDWIDE' tabs and the empty state 'Nothing live nearby / Pull down to refresh or check Worldwide'. No red-screen errors. Bottom tabs (RADAR / TASKS / WALLET / PROFILE) all rendered.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/spot/publish", "issue": "Spec/code inconsistency: SpotPublishIn validates caption max_length=140 (Pydantic returns 422 if longer), but server.py line 680 also does `[:140]` truncation. The truncation branch is dead code - either drop max_length to allow client over-typing & truncate server-side, or remove the [:140]. Cosmetic."},
+      {"endpoint": "passlib/bcrypt", "issue": "Recurring backend log warning 'AttributeError: module bcrypt has no attribute __about__'. Functionally hashing still works (carried over from prev iteration)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "SpotSheet shadow* styles", "issue": "Runtime warning 'shadow* style props are deprecated. Use boxShadow' fires repeatedly in expo web logs - SpotSheet.tsx:203-206 uses shadowColor/shadowOpacity/shadowOffset/shadowRadius. Migrate to boxShadow for RN-Web. Reference: /app/frontend/src/SpotSheet.tsx:203-206 (and similar usage in map.tsx:223,225)."},
+      {"component": "expo-notifications web limitation", "issue": "Console: '[expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.' - non-fatal, expected on web preview but the listener should be gated by Platform.OS !== 'web' to silence the noise."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_spot_backend.py",
+    "/app/backend/tests/test_pin1_backend.py",
+    "/app/test_reports/pytest/spot_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Resolve caption length spec inconsistency in /app/backend/server.py: either remove `[:140]` truncation on line 680, or relax SpotPublishIn.caption max_length so the truncation actually runs.",
+    "(Optional) Migrate SpotSheet.tsx shadow* style props to boxShadow to silence RN-Web deprecation warning.",
+    "(Optional) Gate expo-notifications listener with Platform.OS !== 'web' to reduce console noise.",
+    "(Optional) Pin/upgrade bcrypt to silence passlib warning in backend logs (carried from prev iteration)."
+  ],
+  "critical_code_review_comments": [
+    "server.py SPOT FEED section is well-scoped: _public_post() correctly strips receiver_id and computes is_hot/can_remove per viewer.",
+    "_maybe_award_reaction_bonus uses bonus_awarded flag to guard double-credit - verified idempotent.",
+    "Flag auto-removal correctly sets removed=True at threshold and the GET /spot/{id} surface returns 404 thereafter via _spot_active.",
+    "server.py is 830 lines - approaching the 700-line guideline. Consider splitting Spot Feed routes into a router module if more endpoints land."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_spot_backend.py (new - 23 tests, all passing)"
+  ],
+  "success_rate": {"backend": "100% (23/23 spot tests; 19/19 prior pin1 tests still valid)", "frontend": "100% on tested flows (login → map → SpotSheet header visible with X in last 24h → toggle expand → tabs render → empty-nearby copy correct)"},
+  "seed_data_creation": "Each test signs up unique TEST_<uuid> users and creates / accepts / delivers / rates fresh requests, then publishes a Spot post. The DB now contains ~15 active spot posts that are visible globally on /spot/feed (verified by frontend showing 'SPOT FEED · 15 in last 24h'). These will naturally expire in 24h.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "All Spot Feed endpoints are working as spec'd. Existing seed: agent_one and agent_two (pass123) remain; ~15 live spot posts in db from this run. /api/spot/feed already returns >0 posts, so the SpotSheet always shows the 'X in last 24h' header. To run only the spot suite: `pytest /app/backend/tests/test_spot_backend.py -v` (takes ~2 min due to full source→receiver→deliver→rate→publish chain per test). For frontend, after login navigate to map tab and look for testID `spot-sheet-toggle`.",
+  "rca_of_issue": "N/A - no failing flow. All requested Spot Feed features are working as specified."
+}

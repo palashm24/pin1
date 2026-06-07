@@ -9,6 +9,8 @@ import api from '../../src/api';
 import LiveLensMap, { type Bounty } from '../../src/LiveLensMap';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { triggerLocalBountyAlert } from '../../src/push';
+import SpotSheet from '../../src/SpotSheet';
+import type { SpotCluster } from '../../src/spot';
 
 // Haversine distance in meters (small-scale approximation accurate enough <10km).
 function distM(aLat: number, aLng: number, bLat: number, bLng: number) {
@@ -31,6 +33,8 @@ export default function MapScreen() {
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [permGranted, setPermGranted] = useState(false);
   const [bounties, setBounties] = useState<Bounty[]>([]);
+  const [spots, setSpots] = useState<SpotCluster[]>([]);
+  const [mapHeight, setMapHeight] = useState(0);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -106,15 +110,19 @@ export default function MapScreen() {
 
   useFocusEffect(useCallback(() => {
     refresh();
-    const loadBounties = async () => {
+    const loadNearby = async () => {
       if (!pin) return;
       try {
-        const { data } = await api.get(`/bounties/nearby?lat=${pin.lat}&lng=${pin.lng}`);
-        setBounties(data);
+        const [bRes, sRes] = await Promise.all([
+          api.get(`/bounties/nearby?lat=${pin.lat}&lng=${pin.lng}`),
+          api.get(`/spot/nearby?lat=${pin.lat}&lng=${pin.lng}`),
+        ]);
+        setBounties(bRes.data);
+        setSpots(sRes.data);
       } catch {}
     };
-    loadBounties();
-    const i = setInterval(loadBounties, 15000);
+    loadNearby();
+    const i = setInterval(loadNearby, 15000);
     return () => clearInterval(i);
   }, [refresh, pin?.lat, pin?.lng]));
 
@@ -136,16 +144,28 @@ export default function MapScreen() {
         </View>
       </View>
 
-      <LiveLensMap
-        style={s.map}
-        region={region}
-        pin={pin}
-        bounties={bounties}
-        onRegionChange={setRegion}
-        onPress={(lat, lng) => setPin({ lat, lng })}
-        onBountyPress={(b) => router.push(`/task/${b.id}`)}
-        showsUser={permGranted}
-      />
+      <View style={{ flex: 1 }} onLayout={(e) => setMapHeight(e.nativeEvent.layout.height)}>
+        <LiveLensMap
+          style={s.map}
+          region={region}
+          pin={pin}
+          bounties={bounties}
+          spots={spots}
+          onRegionChange={setRegion}
+          onPress={(lat, lng) => setPin({ lat, lng })}
+          onBountyPress={(b) => router.push(`/task/${b.id}`)}
+          onSpotPress={(c) => router.push({ pathname: '/spot/cluster', params: { lat: String(c.anchor_lat), lng: String(c.anchor_lng), label: c.location_name || '' } })}
+          showsUser={permGranted}
+        />
+
+        {/* Spot Feed bottom sheet — lives on the map */}
+        <SpotSheet
+          containerHeight={mapHeight}
+          myLat={pin?.lat ?? null}
+          myLng={pin?.lng ?? null}
+          onSpotOpen={(lat, lng, label) => router.push({ pathname: '/spot/cluster', params: { lat: String(lat), lng: String(lng), label: label || '' } })}
+        />
+      </View>
 
       <View style={s.searchBar}>
         <Ionicons name="search" size={18} color={C.textMuted} />

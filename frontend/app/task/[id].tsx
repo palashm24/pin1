@@ -8,6 +8,7 @@ import { useAuth } from '../../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, useSharedValue, useAnimatedStyle, withSpring, withRepeat, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import * as ScreenCapture from 'expo-screen-capture';
+import SpotPublishModal from '../../src/SpotPublishModal';
 
 function PulseTimer({ children }: { children: React.ReactNode }) {
   const scale = useSharedValue(1);
@@ -47,6 +48,8 @@ export default function TaskDetail() {
   const [countdown, setCountdown] = useState(15);
   const [chatText, setChatText] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
+  const [showPublish, setShowPublish] = useState(false);
+  const [publishDismissed, setPublishDismissed] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -77,6 +80,16 @@ export default function TaskDetail() {
     return () => clearInterval(i);
   }, [r?.id, r?.status]);
 
+  // Auto-popup Spot publish prompt once the receiver's request is rated.
+  useEffect(() => {
+    if (!r) return;
+    const offer = user?.id === r.accepted_by && r.status === 'rated' && !r.spot_published && !!r.media_base64;
+    if (offer && !publishDismissed && !showPublish) {
+      const t = setTimeout(() => setShowPublish(true), 400);
+      return () => clearTimeout(t);
+    }
+  }, [r?.id, r?.status, r?.spot_published, user?.id, publishDismissed, showPublish]);
+
   if (loading || !r) {
     return <View style={s.center}><ActivityIndicator color={C.primary} /></View>;
   }
@@ -84,6 +97,10 @@ export default function TaskDetail() {
   const isSource = user?.id === r.source_id;
   const isReceiver = user?.id === r.accepted_by;
   const isCandidate = !isSource && !isReceiver;
+
+  // Auto-popup the publish prompt for receiver once the request is rated and
+  // not yet published. Dismissible per session.
+  const canOfferPublish = isReceiver && r.status === 'rated' && !r.spot_published && r.media_base64;
 
   const accept = async () => {
     try {
@@ -314,8 +331,35 @@ export default function TaskDetail() {
             <Text style={s.muted}>Transaction complete</Text>
           </View>
         )}
+
+        {/* Spot publish CTA — receiver who already dismissed the popup can still publish later */}
+        {isReceiver && r.status === 'rated' && r.media_base64 && (
+          r.spot_published ? (
+            <View style={[s.actionCard, { borderColor: C.primary, backgroundColor: C.primarySoft }]}>
+              <Ionicons name="globe" size={28} color={C.primary} />
+              <Text style={s.h2}>LIVE ON SPOT FEED</Text>
+              <Text style={s.muted}>Vanishes in 24h · earn +5 promo credits if you hit 10 reactions</Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              testID="open-publish-modal"
+              style={[s.acceptBtn, { marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }]}
+              onPress={() => { setPublishDismissed(false); setShowPublish(true); }}
+            >
+              <Ionicons name="globe-outline" size={18} color="#FFFFFF" />
+              <Text style={s.acceptText}>PUBLISH TO SPOT FEED</Text>
+            </TouchableOpacity>
+          )
+        )}
       </ScrollView>
       </KeyboardAvoidingView>
+
+      <SpotPublishModal
+        visible={showPublish}
+        request={r}
+        onClose={() => { setShowPublish(false); setPublishDismissed(true); }}
+        onPublished={() => { setShowPublish(false); load(); }}
+      />
     </SafeAreaView>
   );
 }

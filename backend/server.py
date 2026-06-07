@@ -26,6 +26,16 @@ MAX_SIMULTANEOUS_TASKS = 3        # Multi-claim cap per agent
 MIN_WITHDRAW_INR = 50             # Minimum cash withdrawal
 BLUR_THRESHOLD = 60.0
 
+# ===== SPOT FEED (Time-Capsule) =====
+SPOT_TTL_HOURS = 24               # Public feed posts auto-expire after 24h
+SPOT_HOT_WINDOW_MIN = 60          # "Live now" = uploaded in last 60 min
+SPOT_CLUSTER_RADIUS_M = 50        # Posts within 50m grouped as one spot
+SPOT_FEED_RADIUS_M = 5000         # Nearby query radius for map markers
+REACTION_BONUS_THRESHOLD = 10     # Total reactions needed for bonus
+REACTION_BONUS_CREDITS = 5        # Promo credits awarded to receiver
+SPOT_FLAG_HIDE_THRESHOLD = 3      # Auto-hide after N flags pending review
+ALLOWED_REACTIONS = ("fire", "love", "eyes", "wow", "pin")  # emoji codes
+
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
@@ -188,6 +198,19 @@ class BankIn(BaseModel):
 
 class WithdrawIn(BaseModel):
     amount: int = Field(..., ge=MIN_WITHDRAW_INR)
+
+# ---------- SPOT FEED ----------
+class SpotPublishIn(BaseModel):
+    request_id: str
+    caption: Optional[str] = Field(None, max_length=140)
+
+class SpotReactIn(BaseModel):
+    spot_id: str
+    emoji: Literal['fire', 'love', 'eyes', 'wow', 'pin']
+
+class SpotFlagIn(BaseModel):
+    spot_id: str
+    reason: Optional[str] = Field("", max_length=200)
 
 # ---------- AUTH ----------
 @api_router.post("/auth/signup")
@@ -399,6 +422,10 @@ async def get_request(rid: str, user=Depends(get_current_user)):
     r = await db.requests.find_one({"id": rid}, {"_id": 0})
     if not r: raise HTTPException(404, "Not found")
     r = await maybe_auto_resolve(r)
+    # Annotate whether this request has already been published to the Spot Feed
+    spot = await db.spot_posts.find_one({"request_id": rid}, {"_id": 0, "id": 1, "removed": 1})
+    r["spot_post_id"] = spot["id"] if spot else None
+    r["spot_published"] = bool(spot and not spot.get("removed"))
     return r
 
 @api_router.post("/requests/accept")
@@ -566,6 +593,229 @@ async def bounties_nearby(lat: float, lng: float, user=Depends(get_current_user)
                         "media_type": b["media_type"], "reward": b["reward"], "note": b["note"],
                         "bounty_expires_at": exp})
     return out
+
+# ============================================================
+# SPOT FEED (Time-Capsule)
+# Public, anonymous, location-anchored feed of delivered media.
+# Posts auto-expire after 24h. Spots within 50m are clustered
+# as a single "Spot" on the map with a stacked timeline.
+# ============================================================
+
+def _is_hot(created_at_iso: str) -> bool:
+    try:
+        d = datetime.fromisoformat(created_at_iso)
+        return (datetime.now(timezone.utc) - d).total_seconds() <= SPOT_HOT_WINDOW_MIN * 60
+    except Exception:
+        return False
+
+def _spot_active(p: dict) -> bool:
+    if p.get("removed"): return False
+    try:
+        return datetime.fromisoformat(p["expires_at"]) > datetime.now(timezone.utc)
+    except Exception:
+        return False
+
+def _public_post(p: dict, viewer_id: Optional[str] = None) -> dict:
+    """Strip private fields and project counts. NEVER expose receiver_id to clients."""
+    rxs = p.get("reactions", {})
+    counts = {k: len(v or []) for k, v in rxs.items()}
+    mine = {k: (viewer_id in (v or [])) for k, v in rxs.items()} if viewer_id else {}
+    return {
+        "id": p["id"],
+        "lat": p["lat"], "lng": p["lng"],
+        "media_type": p["media_type"], "media_base64": p.get("media_base64"),
+        "caption": p.get("caption"),
+        "location_name": p.get("location_name"),
+        "created_at": p["created_at"], "expires_at": p["expires_at"],
+        "reactions": counts,
+        "reaction_total": sum(counts.values()),
+        "my_reactions": mine,
+        "view_count": p.get("view_count", 0),
+        "is_hot": _is_hot(p["created_at"]),
+        "can_remove": viewer_id == p.get("source_id"),
+    }
+
+async def _maybe_award_reaction_bonus(post: dict):
+    """Award +5 promo to the anonymous receiver if total reactions hit threshold."""
+    if post.get("bonus_awarded"): return
+    rxs = post.get("reactions", {})
+    total = sum(len(v or []) for v in rxs.values())
+    if total < REACTION_BONUS_THRESHOLD: return
+    receiver_id = post.get("receiver_id")
+    if not receiver_id: return
+    await db.users.update_one({"id": receiver_id}, {"$inc": {"promo_balance": REACTION_BONUS_CREDITS}})
+    await db.transactions.insert_one({
+        "id": str(uuid.uuid4()), "user_id": receiver_id, "type": "spot_bonus",
+        "amount": REACTION_BONUS_CREDITS, "balance_type": "promo",
+        "spot_id": post["id"], "created_at": now_utc(),
+    })
+    await db.spot_posts.update_one({"id": post["id"]}, {"$set": {"bonus_awarded": True}})
+
+@api_router.post("/spot/publish")
+async def spot_publish(body: SpotPublishIn, user=Depends(get_current_user)):
+    """Anonymous Receiver publishes their delivered media to the public Spot Feed.
+    Only the receiver of a *rated* request can publish. Source can later remove."""
+    r = await db.requests.find_one({"id": body.request_id})
+    if not r: raise HTTPException(404, "Request not found")
+    if r.get("accepted_by") != user["id"]:
+        raise HTTPException(403, "Only the receiver can publish")
+    if r.get("status") != "rated":
+        raise HTTPException(400, "Wait for source to rate the delivery first")
+    if not r.get("media_base64"):
+        raise HTTPException(400, "No media on this request")
+    # One publish per request
+    existing = await db.spot_posts.find_one({"request_id": body.request_id})
+    if existing:
+        raise HTTPException(400, "Already published")
+    now = datetime.now(timezone.utc)
+    post = {
+        "id": str(uuid.uuid4()),
+        "request_id": body.request_id,
+        "source_id": r["source_id"],
+        "receiver_id": user["id"],  # private, never returned to clients
+        "lat": r["lat"], "lng": r["lng"],
+        "location_name": r.get("location_name"),
+        "media_type": r["media_type"],
+        "media_base64": r["media_base64"],
+        "caption": (body.caption or r.get("note") or "")[:140],
+        "created_at": now.isoformat(),
+        "expires_at": (now + timedelta(hours=SPOT_TTL_HOURS)).isoformat(),
+        "reactions": {k: [] for k in ALLOWED_REACTIONS},
+        "view_count": 0,
+        "flag_count": 0, "flagged_by": [], "removed": False,
+        "bonus_awarded": False,
+    }
+    await db.spot_posts.insert_one(post)
+    return _public_post(post, viewer_id=user["id"])
+
+@api_router.get("/spot/nearby")
+async def spot_nearby(lat: float, lng: float, radius_m: float = SPOT_FEED_RADIUS_M,
+                      hot_only: bool = False, user=Depends(get_current_user)):
+    """Returns CLUSTERED spots within radius for map markers.
+    Each cluster = posts within SPOT_CLUSTER_RADIUS_M of an anchor."""
+    cursor = db.spot_posts.find({"removed": {"$ne": True}}, {"_id": 0, "media_base64": 0})
+    posts = []
+    async for p in cursor:
+        if not _spot_active(p): continue
+        if haversine_m(lat, lng, p["lat"], p["lng"]) > radius_m: continue
+        if hot_only and not _is_hot(p["created_at"]): continue
+        posts.append(p)
+    # Sort by recency so the freshest post anchors each cluster
+    posts.sort(key=lambda p: p["created_at"], reverse=True)
+    clusters: list = []
+    used = set()
+    for i, p in enumerate(posts):
+        if p["id"] in used: continue
+        members = [p]
+        used.add(p["id"])
+        for q in posts[i+1:]:
+            if q["id"] in used: continue
+            if haversine_m(p["lat"], p["lng"], q["lat"], q["lng"]) <= SPOT_CLUSTER_RADIUS_M:
+                members.append(q); used.add(q["id"])
+        any_hot = any(_is_hot(m["created_at"]) for m in members)
+        clusters.append({
+            "anchor_lat": p["lat"], "anchor_lng": p["lng"],
+            "location_name": p.get("location_name"),
+            "count": len(members),
+            "hot": any_hot,
+            "latest_id": p["id"],
+            "latest_media_type": p["media_type"],
+            "latest_created_at": p["created_at"],
+            "ids": [m["id"] for m in members],
+        })
+    return clusters
+
+@api_router.get("/spot/cluster")
+async def spot_cluster(lat: float, lng: float, user=Depends(get_current_user)):
+    """All active posts within 50m of (lat,lng) — used for the per-spot timeline screen."""
+    cursor = db.spot_posts.find({"removed": {"$ne": True}}, {"_id": 0})
+    out = []
+    async for p in cursor:
+        if not _spot_active(p): continue
+        if haversine_m(lat, lng, p["lat"], p["lng"]) <= SPOT_CLUSTER_RADIUS_M:
+            out.append(_public_post(p, viewer_id=user["id"]))
+    out.sort(key=lambda x: x["created_at"], reverse=True)
+    return out
+
+@api_router.get("/spot/live-now")
+async def spot_live_now(lat: float, lng: float, radius_m: float = SPOT_FEED_RADIUS_M,
+                        limit: int = 10, user=Depends(get_current_user)):
+    """Top live (<1h) posts near user — for the 'What's Live Now' carousel."""
+    cursor = db.spot_posts.find({"removed": {"$ne": True}}, {"_id": 0})
+    out = []
+    async for p in cursor:
+        if not _spot_active(p): continue
+        if not _is_hot(p["created_at"]): continue
+        if haversine_m(lat, lng, p["lat"], p["lng"]) > radius_m: continue
+        out.append(_public_post(p, viewer_id=user["id"]))
+    out.sort(key=lambda x: x["created_at"], reverse=True)
+    return out[:limit]
+
+@api_router.get("/spot/feed")
+async def spot_feed(limit: int = 30, user=Depends(get_current_user)):
+    """Global recent feed, newest first. Used in the bottom-sheet on the map."""
+    cursor = db.spot_posts.find({"removed": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).limit(limit * 2)
+    out = []
+    async for p in cursor:
+        if not _spot_active(p): continue
+        out.append(_public_post(p, viewer_id=user["id"]))
+        if len(out) >= limit: break
+    return out
+
+@api_router.get("/spot/{spot_id}")
+async def spot_get(spot_id: str, user=Depends(get_current_user)):
+    p = await db.spot_posts.find_one({"id": spot_id}, {"_id": 0})
+    if not p or not _spot_active(p):
+        raise HTTPException(404, "Spot not found or expired")
+    # Increment view count, but not for the receiver themselves
+    if p.get("receiver_id") != user["id"]:
+        await db.spot_posts.update_one({"id": spot_id}, {"$inc": {"view_count": 1}})
+        p["view_count"] = p.get("view_count", 0) + 1
+    return _public_post(p, viewer_id=user["id"])
+
+@api_router.post("/spot/react")
+async def spot_react(body: SpotReactIn, user=Depends(get_current_user)):
+    """Toggle a reaction emoji on a spot post. Awards +5 promo to anonymous
+    receiver when total reactions on this post hit REACTION_BONUS_THRESHOLD."""
+    p = await db.spot_posts.find_one({"id": body.spot_id}, {"_id": 0})
+    if not p or not _spot_active(p):
+        raise HTTPException(404, "Spot not found or expired")
+    # Don't allow the original receiver to inflate their own bonus
+    if p.get("receiver_id") == user["id"]:
+        raise HTTPException(400, "Cannot react to your own spot")
+    field = f"reactions.{body.emoji}"
+    already = user["id"] in (p.get("reactions", {}).get(body.emoji) or [])
+    if already:
+        await db.spot_posts.update_one({"id": body.spot_id}, {"$pull": {field: user["id"]}})
+    else:
+        await db.spot_posts.update_one({"id": body.spot_id}, {"$addToSet": {field: user["id"]}})
+    fresh = await db.spot_posts.find_one({"id": body.spot_id}, {"_id": 0})
+    await _maybe_award_reaction_bonus(fresh)
+    fresh = await db.spot_posts.find_one({"id": body.spot_id}, {"_id": 0})
+    return _public_post(fresh, viewer_id=user["id"])
+
+@api_router.post("/spot/flag")
+async def spot_flag(body: SpotFlagIn, user=Depends(get_current_user)):
+    p = await db.spot_posts.find_one({"id": body.spot_id})
+    if not p: raise HTTPException(404, "Spot not found")
+    if user["id"] in (p.get("flagged_by") or []):
+        return {"ok": True, "already_flagged": True}
+    new_count = p.get("flag_count", 0) + 1
+    update = {"$addToSet": {"flagged_by": user["id"]}, "$inc": {"flag_count": 1}}
+    if new_count >= SPOT_FLAG_HIDE_THRESHOLD:
+        update["$set"] = {"removed": True, "removed_reason": "auto_flagged", "removed_at": now_utc()}
+    await db.spot_posts.update_one({"id": body.spot_id}, update)
+    return {"ok": True, "flag_count": new_count, "removed": new_count >= SPOT_FLAG_HIDE_THRESHOLD}
+
+@api_router.delete("/spot/{spot_id}")
+async def spot_remove(spot_id: str, user=Depends(get_current_user)):
+    """Source can take down their requested content. Receiver loses publish badge."""
+    p = await db.spot_posts.find_one({"id": spot_id})
+    if not p: raise HTTPException(404, "Spot not found")
+    if p.get("source_id") != user["id"]:
+        raise HTTPException(403, "Only the original source can remove this spot")
+    await db.spot_posts.update_one({"id": spot_id}, {"$set": {"removed": True, "removed_reason": "source_removed", "removed_at": now_utc()}})
+    return {"ok": True}
 
 @api_router.get("/")
 async def root():
