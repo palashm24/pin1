@@ -14,10 +14,10 @@ export default function Rewards() {
   ];
   const offers = [
     { icon: 'gift', title: 'Welcome Bonus', sub: '+100 credits on signup', value: 'CLAIMED' },
-    { icon: 'people', title: 'Refer a Friend', sub: 'You both earn +50 credits', value: '+50' },
-    { icon: 'flame', title: '7-day Login Streak', sub: 'Open the app daily', value: '+30' },
-    { icon: 'star', title: '5-star Streak', sub: 'Get 5★ on 3 tasks in a row', value: '+20' },
-    { icon: 'rocket', title: 'First Task Bonus', sub: 'Complete your first delivery', value: '+25' },
+    { icon: 'people', title: 'Refer a Friend', sub: 'You both earn +10 credits', value: '+10' },
+    { icon: 'flame', title: '7-day Login Streak', sub: 'Open the app daily for a week', value: '+5' },
+    { icon: 'star', title: '5-star Streak', sub: 'Get 5★ on 3 tasks in a row', value: '+3' },
+    { icon: 'rocket', title: 'First Task Bonus', sub: 'Complete your first delivery', value: '+5' },
   ];
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
