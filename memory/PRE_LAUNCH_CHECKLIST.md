@@ -96,4 +96,46 @@ Legend: ✅ done · 🟡 in progress · 🔴 not started · ⚠️ partially don
 ### 🎯 Definition of "Ready to Submit"
 > Every item in sections 1, 3, 4, 7, 8 is ✅ or marked **N/A with justification**, plus at minimum 80% of sections 2, 5, 6, 9, 10. No 🔴 in section 1 (no mocked features). Crash-free run for 24h on 5 test devices.
 
-_Last updated: 2026-05-30 (after bounty pins / stacked cards / geofence shipped)_
+_Last updated: 2026-06-07 (System Bounty rollout plan added)_
+
+---
+
+## 11. System Bounty rollout plan (engagement / cold-start fix)
+
+**Strategic decision (locked-in):** Ship **V1 only** at launch. Do NOT pre-build V2/V3/V4. Each later phase is unlocked by a real data signal — never by a calendar date.
+
+### V1 — Founder-curated system bounties (ship on the SAME DAY as TestFlight/Play internal)
+- 🔴 Add `system_bounty_budget` wallet (separate from real user funds) — credit it manually
+- 🔴 Admin endpoint: `POST /api/admin/system-bounty` to author missions (auth-gated)
+- 🔴 Spawn ≥20 curated missions per launch city (you write the copy)
+- 🔴 Visual identity: 🟣 purple star pin with "OFFICIAL" ribbon (distinct from user pins/bounties)
+- 🔴 Auto-publish delivered media to Spot Feed under the system account (no source approval needed)
+- 🔴 Cap **3 system bounties per agent per day** (anti-farming)
+- 🔴 Daily city budget cap (e.g. ₹500/day) — exhausted → no new spawns
+- 🔴 Auto-expire after 4h if unclaimed
+- 🔴 Reward scales with age: 5 cr fresh → 10 cr at 1h → 15 cr at 2h (urgency, not overpay)
+- 🔴 Whitelist POI categories (parks, beaches, monuments, transit, restaurants, public art, viewpoints)
+- 🔴 Blacklist categories (residential, schools, hospitals, military, religious)
+
+### V1 success metrics — track these 3, nothing else
+| Metric | Target | What it tells us |
+|---|---|---|
+| % of new users who **accept** a system bounty in session 1 | ≥ 20% | Are missions compelling? |
+| % of accepted system bounties **delivered** | ≥ 60% | Are they too far / too hard? |
+| **D2 retention** of completers vs non-completers | ≥ 2× | Does the loop actually drive return? |
+
+### Gates to unlock later phases (data-driven, not date-driven)
+
+- **V2 — OSM/Wikipedia POI auto-spawn + dead-zone filler:** Unlock only when **≥40% of DAU complete a system bounty** AND we're manually authoring more than 5 missions per week. That's the pain signal that earns the right to automate.
+- **V3 — Events RSS + Daily Quest UI + streaks + leaderboard:** Unlock only when **D7 retention crosses 25%** AND users open the app ≥3×/week without a real request waiting. That signals the engagement loop is ready for investment.
+- **V4 — Sponsored bounty marketplace (revenue):** Unlock only when **2+ cities have 500+ active users each** AND at least one local business has already asked "can I pay to be featured?" Customer-pulled, not founder-pushed.
+
+### Pre-flight order
+1. Finish app-store blockers first (Razorpay real, Guest+OTP, delete account, polish)
+2. Ship V1 system bounties **same day** as the first TestFlight / Play internal upload — never let a real user see an empty map
+3. Instrument the 3 metrics; wait 2–4 weeks
+4. Decide V2 based on data; if the metrics are flat, fix V1 (mission copy, geofences) — don't escalate to V2
+
+---
+
+_Last updated: 2026-06-07 (System Bounty rollout plan added)_
