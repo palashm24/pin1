@@ -139,3 +139,53 @@ _Last updated: 2026-06-07 (System Bounty rollout plan added)_
 ---
 
 _Last updated: 2026-06-07 (System Bounty rollout plan added)_
+
+
+---
+
+## 12. Feature Backlog — public-usability ideas
+
+_Suggested but not yet committed. Listed in priority order. None of these should ship until app-store blockers (Section 1) are clear._
+
+### 🥇 Top-3 high-leverage features (build after Razorpay + Guest/OTP)
+
+**A. Request Templates ("Is it busy / open / parking / weather?")**
+- 6 preset chips above the note field on request-create
+- Each chip auto-fills note + photo/video + reward + geofence radius
+- Converts pin1 from creative app → daily-utility app
+- Fixes the "what do I even ask?" drop-off at request creation
+
+**B. First-Launch Tutorial Bounty**
+- On signup, auto-spawn one easy system bounty within 300m of user's location
+- Friendly welcome modal explaining: "tap → walk → snap → earn"
+- 3× welcome reward (30 cr instead of 10) as one-time activation incentive
+- Celebration screen on first delivery introducing the rest of the app
+- Solves cold-start at the per-user level
+
+**C. Universal Share Link + Public Web Preview**
+- `Share` button on every Spot Feed card → generates `pin1.app/spot/<id>` link
+- Public web page with OpenGraph preview (Twitter/WhatsApp cards work)
+- Watermarked photo + location + live TTL countdown + "Open in pin1" deep-link
+- Expired link shows "this pin1 has vanished" → drives downloads via scarcity
+- Only free user-acquisition channel; ASO benefits
+
+### 🥈 Second wave — utility & trust (if Top-3 metrics validate)
+- **"Walk-with-me" safety beacon** — share live route with trusted contact + nearby agents confirm safe arrival (women's safety hook, India press magnet)
+- **Lost item / lost pet bounties** with elevated reward tier
+- **Receiver ratings + city leaderboard** (reputation economy)
+- **Verified-source badge** (phone+selfie KYC light) for high-value bounty funders
+- **Crowdsourced civic reporting** (accident/fire/pothole → muni corp forward)
+
+### 🥉 Third wave — growth / monetization
+- **Friend invite map** ("see where your friends pinned") — FOMO retention
+- **"Time-travel" slider** on Spot Feed — pinch time axis to see 3h/12h/24h ago
+- **Stock photo / video micro-marketplace** — sell what you shot, revenue split
+- **Premium tier ₹99/mo** — faster matching, no system-bounty cap, custom watermark
+- **Tourist mode** — foreigners pay USD for live photos from locals (premium pricing)
+- **B2B "civic eyes" API** — sell anonymized live feed to news orgs / municipal corps
+
+### 🌍 Accessibility wave (each item doubles addressable market)
+- **Voice-to-text request creation** (huge India angle for non-typists)
+- **Multi-language** — Hindi → Marathi → Tamil minimum (translation strings only, no logic change)
+
+_Last updated: 2026-06-08 (Feature Backlog added)_
