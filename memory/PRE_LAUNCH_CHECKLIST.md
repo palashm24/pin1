@@ -189,3 +189,62 @@ _Suggested but not yet committed. Listed in priority order. None of these should
 - **Multi-language** — Hindi → Marathi → Tamil minimum (translation strings only, no logic change)
 
 _Last updated: 2026-06-08 (Feature Backlog added)_
+
+---
+
+## 13. Trust & Safety architecture (layered defense)
+
+**Problem:** receiver sends blurry/NSFW media → requester loses credits; requester withholds approval on a good delivery → receiver gets robbed. Pure-human moderation doesn't scale. Pure-trust between strangers doesn't work.
+
+**Solution:** layered AI-first gate. Cheap filters first, expensive checks only when needed. Requester "Approve" button skips the 5-min wait — it doesn't *grant* funds. AI is the actual judge.
+
+### Layer 1 — Live-only capture (✅ DONE)
+- In-app camera only · no gallery upload · watermark · EXIF + GPS captured
+
+### Layer 2 — On-device pre-flight (free, instant) — **IMPLEMENT NOW**
+- Resolution check: longest edge ≥ 1024px (else block upload)
+- Darkness/overexposure: mean brightness must be in 20–235 range
+- Location check: captured photo must be within 100m of request pin
+- (Blur check left as a "soft" warning since exact Laplacian on RN needs native module)
+
+### Layer 3 — Server-side AI safety + relevance gate — **IMPLEMENT NOW (safety-only first pass)**
+- Single Claude Haiku 4.5 vision call via Emergent LLM key (~₹0.30/photo)
+- Returns JSON: `{nsfw, gore, illegal, relevance_score, quality_score, reason}`
+- Auto-release funds in 30s if all green with ≥80% confidence
+- NSFW/gore/illegal → instant reject + strike + media deleted
+- Quality fail → reject + full refund, no penalty
+- Relevance fail → 5-min dispute window for requester
+
+### Layer 4 — Request-text moderation (cheap text-only LLM call) — **IMPLEMENT NOW**
+- Run Claude Haiku 4.5 (text-only) on every request `note` at creation time
+- Blocks "send me nudes" / "follow my ex" / hate-speech requests before any receiver sees them
+- Strike on requester if they try
+
+### Layer 5 — Dispute window — **LATER (month 1–2)**
+- 5-min "Dispute" button after AI auto-approves
+- Goes to T&S queue (manual review, now <2% of volume)
+- False-dispute penalty: −20 cr + strike on requester
+- Bad-media penalty: −20 cr + strike on receiver
+- 3 strikes = 7-day suspension · 5 strikes = perma-ban
+
+### Layer 6 — Reputation feedback loop — **LATER (month 2+)**
+- Hidden trust score per user. Higher trust = faster matching, higher reward caps. Lower trust = throttled.
+
+### Layer 7 — Collusion detection — **LATER (when volume justifies)**
+- Same device fingerprint, mutual interaction ratio, new-account withdrawal hold (24h)
+
+### Cost per transaction
+- Layers 1+2: free
+- Layer 3 vision call: ~₹0.30/photo (Claude Haiku 4.5 via Emergent LLM key)
+- Layer 4 text call: ~₹0.05/request (Claude Haiku 4.5 text)
+- Layer 5 manual (only ~2% of cases): ~₹3 amortized per dispute
+
+### Build order
+1. ✅ Layer 1 (done)
+2. **Now (pre-launch, 2 weeks):** Layer 2 + Layer 3 (safety-only) + Layer 4
+3. **Month 1 post-launch:** Layer 3 relevance scoring + Layer 5 dispute queue
+4. **Month 2–3:** Layer 6 reputation scoring
+5. **Month 3+:** Layer 7 collusion detection
+
+_Last updated: 2026-06-08 (T&S architecture committed)_
+

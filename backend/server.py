@@ -13,6 +13,7 @@ from jose import jwt, JWTError
 import numpy as np
 import cv2
 import httpx
+from moderation import moderate_text, moderate_image
 
 # ===== ECONOMIC CONSTANTS =====
 SIGNUP_PROMO_CREDITS = 100        # New user welcome
@@ -300,6 +301,29 @@ async def update_availability(body: AvailabilityIn, user=Depends(get_current_use
 # ---------- REQUESTS ----------
 @api_router.post("/requests/create")
 async def create_request(body: RequestCreateIn, user=Depends(get_current_user)):
+    # ----- Layer 4: text moderation on the request note -----
+    if body.note and body.note.strip():
+        verdict = await moderate_text(body.note)
+        if not verdict.get("allowed", True):
+            # Strike the requester so repeat offenders escalate
+            await db.users.update_one(
+                {"id": user["id"]},
+                {"$inc": {"strikes": 1}, "$set": {"last_strike_at": now_utc()}},
+            )
+            await db.moderation_events.insert_one({
+                "id": str(uuid.uuid4()), "user_id": user["id"], "layer": "text",
+                "category": verdict.get("category"), "reason": verdict.get("reason"),
+                "input_preview": body.note[:200], "created_at": now_utc(),
+            })
+            raise HTTPException(
+                422,
+                {
+                    "error": "request_blocked",
+                    "category": verdict.get("category"),
+                    "reason": verdict.get("reason") or "This request was blocked by our safety filter.",
+                },
+            )
+
     cost = 5 if body.media_type == 'photo' else 10
     reward = 3 if body.media_type == 'photo' else 5
     full = await db.users.find_one({"id": user["id"]})
@@ -451,14 +475,77 @@ async def deliver(body: DeliverIn, user=Depends(get_current_user)):
     score = blur_score(body.media_base64)
     if score is not None and score < BLUR_THRESHOLD:
         raise HTTPException(400, f"Photo too blurry (sharpness {score:.0f} < {BLUR_THRESHOLD:.0f}). Please retake.")
+
+    # ----- Layer 3: AI safety + quality gate (vision) -----
+    # Skip for video (vision model only inspects still images today).
+    if r.get("media_type") == "photo":
+        mod = await moderate_image(body.media_base64, request_note=r.get("note"))
+        if mod.get("verdict") == "reject_safety":
+            # Strike receiver, fully refund source from escrow, delete media
+            await db.users.update_one(
+                {"id": user["id"]},
+                {"$inc": {"strikes": 1}, "$set": {"last_strike_at": now_utc()}},
+            )
+            await db.moderation_events.insert_one({
+                "id": str(uuid.uuid4()), "user_id": user["id"], "layer": "image",
+                "request_id": body.request_id, "verdict": "reject_safety",
+                "reason": mod.get("reason"), "labels": {k: mod.get(k) for k in ("nsfw", "gore", "illegal")},
+                "created_at": now_utc(),
+            })
+            bucket = "promo_balance" if r.get("funding_source") == "promo" else "cash_balance"
+            await db.users.update_one({"id": r["source_id"]}, {"$inc": {bucket: r["cost"]}})
+            await db.transactions.insert_one({
+                "id": str(uuid.uuid4()), "user_id": r["source_id"], "type": "refund_safety_reject",
+                "amount": r["cost"], "balance_type": bucket.replace("_balance", ""),
+                "request_id": r["id"], "created_at": now_utc(),
+            })
+            await db.requests.update_one(
+                {"id": body.request_id},
+                {"$set": {"status": "rejected_safety", "media_base64": None,
+                          "moderation": {"verdict": "reject_safety", "reason": mod.get("reason")},
+                          "resolved_at": now_utc()}}
+            )
+            raise HTTPException(
+                422,
+                {"error": "media_blocked", "category": "safety", "reason": mod.get("reason") or "Media blocked by safety filter."},
+            )
+        if mod.get("verdict") == "reject_quality":
+            # Refund source, no penalty either side, ask receiver to retake
+            bucket = "promo_balance" if r.get("funding_source") == "promo" else "cash_balance"
+            await db.users.update_one({"id": r["source_id"]}, {"$inc": {bucket: r["cost"]}})
+            await db.transactions.insert_one({
+                "id": str(uuid.uuid4()), "user_id": r["source_id"], "type": "refund_quality_reject",
+                "amount": r["cost"], "balance_type": bucket.replace("_balance", ""),
+                "request_id": r["id"], "created_at": now_utc(),
+            })
+            await db.requests.update_one(
+                {"id": body.request_id},
+                {"$set": {"status": "rejected_quality",
+                          "moderation": {"verdict": "reject_quality", "reason": mod.get("reason")},
+                          "resolved_at": now_utc()}}
+            )
+            raise HTTPException(
+                400,
+                {"error": "media_blocked", "category": "quality", "reason": mod.get("reason") or "Image quality unacceptable. Please retake."},
+            )
+        # Stash the verdict on the request for transparency / future dispute UI
+        moderation_meta = {
+            "verdict": mod.get("verdict"), "relevance": mod.get("relevance"),
+            "reason": mod.get("reason"),
+        }
+    else:
+        moderation_meta = {"verdict": "skip_video"}
+
     msg = {"id": str(uuid.uuid4()), "from_id": user["id"], "from_username": user["username"],
            "type": r["media_type"], "media_base64": body.media_base64, "created_at": now_utc()}
     await db.requests.update_one(
         {"id": body.request_id},
-        {"$set": {"status": "delivered", "media_base64": body.media_base64, "delivered_at": now_utc(), "blur_score": score},
+        {"$set": {"status": "delivered", "media_base64": body.media_base64,
+                  "delivered_at": now_utc(), "blur_score": score,
+                  "moderation": moderation_meta},
          "$push": {"messages": msg}}
     )
-    return {"ok": True, "blur_score": score}
+    return {"ok": True, "blur_score": score, "moderation": moderation_meta}
 
 @api_router.post("/requests/chat")
 async def send_chat(body: TextMessageIn, user=Depends(get_current_user)):

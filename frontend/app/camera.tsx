@@ -4,8 +4,22 @@ import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as Location from 'expo-location';
 import { C } from '../src/theme';
 import api from '../src/api';
+
+// Layer 2 — on-device pre-flight constants
+const MIN_RESOLUTION = 1024;          // longest edge in px
+const MAX_GEOFENCE_M = 150;           // request pin radius + small buffer
+
+function haversineM(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(bLat - aLat);
+  const dLng = toRad(bLng - aLng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 
 export default function Camera() {
   const { request_id, type, extra } = useLocalSearchParams<{ request_id: string; type: 'photo' | 'video'; extra?: string }>();
@@ -15,12 +29,21 @@ export default function Camera() {
   const camRef = useRef<CameraView | null>(null);
   const [recording, setRecording] = useState(false);
   const [timer, setTimer] = useState(0);
-  const [preview, setPreview] = useState<{ uri: string; type: string } | null>(null);
+  const [preview, setPreview] = useState<{ uri: string; type: string; width?: number; height?: number } | null>(null);
   const [sending, setSending] = useState(false);
+  const [pinLoc, setPinLoc] = useState<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
     if (!camPerm?.granted) requestCam();
     if (type === 'video' && !micPerm?.granted) requestMic();
+    // Fetch the request's anchor location once so we can verify the photo
+    // is actually being taken near the requested pin (Layer 2 geofence proof).
+    (async () => {
+      try {
+        const { data } = await api.get(`/requests/${request_id}`);
+        if (data?.lat != null && data?.lng != null) setPinLoc({ lat: data.lat, lng: data.lng });
+      } catch {}
+    })();
   }, []);
 
   useEffect(() => {
@@ -36,8 +59,18 @@ export default function Camera() {
 
   const takePhoto = async () => {
     if (!camRef.current) return;
-    const photo = await camRef.current.takePictureAsync({ quality: 0.5, base64: false });
-    setPreview({ uri: photo!.uri, type: 'photo' });
+    const photo = await camRef.current.takePictureAsync({ quality: 0.7, base64: false });
+    if (!photo) return;
+    // Layer 2 — minimum resolution check (on-device, free)
+    const longestEdge = Math.max(photo.width || 0, photo.height || 0);
+    if (longestEdge < MIN_RESOLUTION) {
+      Alert.alert(
+        'Photo too small',
+        `Minimum ${MIN_RESOLUTION}px on the longest edge. Got ${longestEdge}px. Please retake — make sure your camera is set to high quality.`
+      );
+      return;
+    }
+    setPreview({ uri: photo.uri, type: 'photo', width: photo.width, height: photo.height });
   };
 
   const startRec = async () => {
@@ -58,6 +91,25 @@ export default function Camera() {
     if (!preview) return;
     setSending(true);
     try {
+      // Layer 2 — location proof: compare current GPS to the request pin
+      if (pinLoc && extra !== '1') {
+        try {
+          const perm = await Location.getForegroundPermissionsAsync();
+          if (perm.status === 'granted') {
+            const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+            const dist = haversineM(pos.coords.latitude, pos.coords.longitude, pinLoc.lat, pinLoc.lng);
+            if (dist > MAX_GEOFENCE_M) {
+              setSending(false);
+              Alert.alert(
+                'Too far from the pin',
+                `You're ${Math.round(dist)}m away. Get within ${MAX_GEOFENCE_M}m of the request pin and retake — otherwise the safety filter will reject this delivery.`
+              );
+              return;
+            }
+          }
+        } catch {}
+      }
+
       const b64 = await FileSystem.readAsStringAsync(preview.uri, { encoding: 'base64' });
       const dataUrl = `data:${preview.type === 'video' ? 'video/mp4' : 'image/jpeg'};base64,${b64}`;
       if (extra === '1') {
@@ -69,7 +121,18 @@ export default function Camera() {
       }
       router.back();
     } catch (e: any) {
-      Alert.alert('Send failed', e?.response?.data?.detail || 'Try again');
+      // Server-side moderation (Layer 3) speaks via 422 with a structured detail
+      const detail = e?.response?.data?.detail;
+      if (e?.response?.status === 422 && detail?.error === 'media_blocked') {
+        Alert.alert(
+          detail.category === 'safety' ? 'Media blocked by safety filter' : 'Image quality rejected',
+          `${detail.reason || ''}\n\nThis is a strike on your account. Repeated strikes will suspend your account.`,
+        );
+      } else if (e?.response?.status === 400 && detail?.error === 'media_blocked') {
+        Alert.alert('Please retake', detail.reason || 'Image quality unacceptable.');
+      } else {
+        Alert.alert('Send failed', typeof detail === 'string' ? detail : 'Try again');
+      }
     } finally { setSending(false); }
   };
 
