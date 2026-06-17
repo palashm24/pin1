@@ -525,7 +525,7 @@ async def deliver(body: DeliverIn, user=Depends(get_current_user)):
                           "resolved_at": now_utc()}}
             )
             raise HTTPException(
-                400,
+                422,
                 {"error": "media_blocked", "category": "quality", "reason": mod.get("reason") or "Image quality unacceptable. Please retake."},
             )
         # Stash the verdict on the request for transparency / future dispute UI

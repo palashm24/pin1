@@ -124,12 +124,15 @@ export default function Camera() {
       // Server-side moderation (Layer 3) speaks via 422 with a structured detail
       const detail = e?.response?.data?.detail;
       if (e?.response?.status === 422 && detail?.error === 'media_blocked') {
+        const isSafety = detail.category === 'safety';
         Alert.alert(
-          detail.category === 'safety' ? 'Media blocked by safety filter' : 'Image quality rejected',
-          `${detail.reason || ''}\n\nThis is a strike on your account. Repeated strikes will suspend your account.`,
+          isSafety ? 'Media blocked by safety filter' : 'Please retake',
+          isSafety
+            ? `${detail.reason || ''}\n\nThis counts as a strike on your account. Repeated strikes will suspend it.`
+            : (detail.reason || 'Image quality unacceptable. Try better lighting and steadier framing.'),
         );
-      } else if (e?.response?.status === 400 && detail?.error === 'media_blocked') {
-        Alert.alert('Please retake', detail.reason || 'Image quality unacceptable.');
+      } else if (e?.response?.status === 422 && detail?.error === 'request_blocked') {
+        Alert.alert('Request blocked', detail.reason || 'Your request was blocked by our safety filter.');
       } else {
         Alert.alert('Send failed', typeof detail === 'string' ? detail : 'Try again');
       }
