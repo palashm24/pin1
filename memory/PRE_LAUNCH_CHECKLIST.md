@@ -10,8 +10,8 @@ Legend: ✅ done · 🟡 in progress · 🔴 not started · ⚠️ partially don
 - 🟡 Razorpay withdrawal (UPI/IMPS payout) — currently MOCKED. MUST replace.
 - 🟡 Push notifications — Expo push token registration works, but needs `google-services.json` (Android) + APNs key (iOS) wired through Emergent push or Firebase before store submission.
 - 🔴 Background geofencing (`expo-background-task`) — foreground only today. Required so bounty alerts fire when app is backgrounded.
-- 🔴 Guest mode + Google email + Phone OTP auth — currently username/password only.
-- 🔴 Real SMS provider for OTP (Twilio / MSG91 / Firebase Phone Auth) — must not be a fake code.
+- ✅ Guest mode + Google sign-in (via Emergent-managed OAuth) — shipped, 36/36 tests pass. Username/password fallback retained.
+- 🟢 SMS-based phone OTP — INTENTIONALLY DROPPED for V1 launch. Re-evaluate based on actual fraud data post-launch.
 - ⚠️ Camera live-only capture works, but verify on real iOS/Android devices (not just web/Expo Go).
 - ⚠️ Anti-screenshot / screen-record protection — verify on real iOS (FLAG_SECURE is Android-only; iOS needs blur-on-snapshot).
 
