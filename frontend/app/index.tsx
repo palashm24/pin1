@@ -5,14 +5,15 @@ import { useAuth } from '../src/auth';
 import { C } from '../src/theme';
 
 export default function Index() {
-  const { user, loading } = useAuth();
+  const { user, loading, isGuest } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (loading) return;
-    if (user) router.replace('/(tabs)/map');
+    // Authenticated OR explicit guest mode → enter app
+    if (user || isGuest) router.replace('/(tabs)/map');
     else router.replace('/(auth)/login');
-  }, [user, loading, router]);
+  }, [user, loading, isGuest, router]);
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>

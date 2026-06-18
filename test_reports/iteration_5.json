@@ -1,0 +1,45 @@
+{
+  "summary": "Iteration 5 (Guest Mode + Google OAuth) backend testing complete. New auth suite /app/backend/tests/test_auth_guest_google.py: 36/36 PASS. Verified: (1) Dual-auth get_current_user accepts BOTH JWT and Emergent session_tokens — JWT from /auth/login works on /auth/me, manually inserted user_sessions row with valid expires_at resolves correctly, expired session_token is rejected AND the expired row is auto-deleted. (2) Guest Mode get_optional_user returns None (not 401) on /api/spot/feed, /api/spot/nearby, /api/spot/live-now, /api/spot/cluster, /api/spot/{id}, /api/bounties/nearby — all return 200 with valid arrays for unauthenticated guests; malformed Authorization headers also treated as guest. (3) Guarded POST endpoints still 401 without auth (/api/requests/create, /api/requests/accept, /api/requests/deliver, /api/spot/publish, /api/spot/react, /api/user/availability). (4) /api/auth/google/session — missing session_id → 400, garbage session_id against real Emergent upstream → 401/502; httpx.AsyncClient MONKEY-PATCHED (via srv.httpx swap) for happy-path tests: new email creates exactly one user doc with SIGNUP_PROMO_CREDITS=100 + auth_provider='google', repeat email upserts (count stays 1) and refreshes name/picture, upstream 403 → 401, incomplete response (missing session_token) → 401. (5) /api/auth/logout — with session_token deletes the user_sessions row AND subsequent /auth/me returns 401; with JWT is a no-op 200 (JWT still works after); without auth returns 200. (6) _extract_bearer unit tests: None/empty/missing-scheme/wrong-scheme → None; 'Bearer x.y.z' → token; case-insensitive scheme; 'Bearer ' (empty token) → None. (7) Startup MongoDB indexes verified via motor.index_information(): users.username UNIQUE, users.email UNIQUE, user_sessions.session_token UNIQUE all present. (8) Backwards compat: /auth/signup and /auth/login still issue JWTs and return user with promo_balance=100 + cash_balance=0; pre-existing pin1 + spot suites still pass (39/40 modified — see notes). Pre-existing TestActiveAndConcurrent flake (TEST_ user pollution across runs) and a stale assertion in test_bounties_nearby_requires_auth (legacy test expected 401, this iteration intentionally changed it to guest-readable) — that single legacy test was updated in-place to test_bounties_nearby_guest_readable to match the new spec.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/google/session", "issue": "When Emergent upstream returns non-200 the error message embeds the upstream status code in detail ('OAuth session lookup failed (403)'). Acceptable but consider hiding upstream codes from clients."},
+      {"endpoint": "test fixtures", "issue": "Pre-existing TestActiveAndConcurrent flake unrelated to this iteration — TEST_ users accumulate at the same lat/lng and push the new agent out of tier1's top-3 by rating tie-break. Already documented in iteration_4."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_auth_guest_google.py",
+    "/app/test_reports/pytest/auth_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Refactor server.py /auth/google/session HTTPX usage to use a module-level get_oauth_session(sid) helper — would make future tests use unittest.mock.patch(...) on the helper rather than swapping srv.httpx wholesale.",
+    "(Optional, pre-existing) Stabilise TestActiveAndConcurrent by clearing nearby TEST_ users before the test or by using a randomised lat/lng per run.",
+    "Server.py is now ~1078 lines — well over the 700-line guideline. Consider splitting /auth/*, /requests/*, /spot/*, /wallet/* into separate routers."
+  ],
+  "critical_code_review_comments": [
+    "get_current_user/_user_from_token cleanly handles BOTH auth modes (JWT and session_token) with JWT tried first — correct precedence and no double-DB-hit on JWT-success path.",
+    "Expired session rows are proactively deleted on the first request that observes them — good housekeeping, prevents user_sessions table bloat.",
+    "get_optional_user wraps _user_from_token in try/except, so even a JWT that decodes-but-references-deleted-user is treated as guest (None) — defensive and correct.",
+    "/auth/google/session correctly uses email as the upsert key, generates a unique-username candidate with collision suffixing, and only refreshes name/picture (not auth_provider) on repeat sign-ins — idempotent.",
+    "/auth/logout intentionally returns 200 even for JWT or missing token — correct because JWT is stateless and client just clears local state. No information disclosure on whether the token was valid.",
+    "Startup indexes are idempotent (create_index is idempotent) and wrapped in try/except — safe on reload.",
+    "POTENTIAL CONCERN: /auth/google/session does not enforce any rate limit or replay protection on session_id — relies entirely on Emergent upstream's one-time semantics. Document this dependency."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_auth_guest_google.py (NEW — 36 tests)",
+    "/app/backend/tests/test_pin1_backend.py (updated test_bounties_nearby_requires_auth → test_bounties_nearby_guest_readable to match Iteration 5 spec change)"
+  ],
+  "success_rate": {"backend": "100% on auth suite (36/36); pin1+spot legacy: 62/64 (the 2 errors are pre-existing TestActiveAndConcurrent flakes documented in iteration_4 — not regression-related)", "frontend": "not tested (out of scope per main agent)"},
+  "seed_data_creation": "Each test signs up a unique TEST_<uuid> user (~12 new users this run) and inserts/deletes user_sessions docs around the session-token tests. Two synthetic Google users (newuser_<hex>@test.com and repeat_<hex>@test.com) are created via the mocked /auth/google/session flow and left in MongoDB with auth_provider='google'.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: `EXPO_BACKEND_URL=https://location-lens-beta.preview.emergentagent.com pytest /app/backend/tests/test_auth_guest_google.py -v`. The Google OAuth happy-path tests use httpx.AsyncClient + ASGITransport against the in-process server (so the public URL is NOT hit for those — they share MongoDB though). Mock pattern: monkeypatch.setattr(srv, 'httpx', _StubHttpx) — DO NOT monkeypatch srv.httpx.AsyncClient because that mutates the same httpx module the ASGI test client is using and breaks _make_async_client(). The live `test_invalid_session_id_returns_401_or_502` actually hits demobackend.emergentagent.com once — it's safe to call (no auth) but counts as a real network round-trip.",
+  "rca_of_issue": "N/A — no functional defects found. The single legacy test failure (test_bounties_nearby_requires_auth) was a stale assertion against the OLD contract; the new contract per Iteration 5 spec is guest-readable. Test was updated in-place to match the new spec.",
+  "mocked_apis_used": ["httpx.AsyncClient (replaced via srv.httpx swap) for /api/auth/google/session happy-path, repeat-email, upstream-non-200, and incomplete-response tests. The live /api/auth/google/session test with a bogus session_id hits the REAL Emergent OAuth endpoint once (expected to return 401)."]
+}

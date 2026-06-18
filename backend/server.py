@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, Depends, HTTPException
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -53,22 +53,74 @@ app = FastAPI()
 api_router = APIRouter(prefix="/api")
 logging.basicConfig(level=logging.INFO)
 
+# ---------- Auth constants ----------
+EMERGENT_OAUTH_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
+SESSION_TTL_DAYS = 7
+
 # ---------- Helpers ----------
 def now_utc(): return datetime.now(timezone.utc).isoformat()
 def hash_password(p): return pwd_context.hash(p)
 def verify_password(p, h): return pwd_context.verify(p, h)
 def create_token(uid): return jwt.encode({"sub": uid, "exp": datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)}, SECRET_KEY, algorithm=ALGORITHM)
 
-async def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)):
-    if not creds: raise HTTPException(401, "Not authenticated")
+def _extract_bearer(authorization: Optional[str]) -> Optional[str]:
+    """Manually extract bearer token. Per the Emergent playbook we avoid
+    HTTPAuthorizationCredentials so missing-header cases return 401, not 403."""
+    if not authorization: return None
+    parts = authorization.split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer": return None
+    return parts[1].strip() or None
+
+async def _user_from_token(token: str) -> Optional[dict]:
+    """Resolve a bearer token to a user document. Supports BOTH:
+    - JWT tokens issued by /auth/login (legacy username+password path)
+    - Emergent OAuth session_tokens stored in user_sessions (Google sign-in)
+    Returns None if neither flow resolves to a valid user.
+    """
+    # 1) JWT first
     try:
-        payload = jwt.decode(creds.credentials, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         uid = payload.get("sub")
+        if uid:
+            u = await db.users.find_one({"id": uid}, {"_id": 0, "hashed_password": 0})
+            if u: return u
     except JWTError:
-        raise HTTPException(401, "Invalid token")
-    user = await db.users.find_one({"id": uid}, {"_id": 0, "hashed_password": 0})
-    if not user: raise HTTPException(401, "User not found")
+        pass
+
+    # 2) Emergent OAuth session token
+    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if not session: return None
+    exp = session.get("expires_at")
+    if isinstance(exp, str):
+        try:
+            exp = datetime.fromisoformat(exp)
+        except Exception:
+            exp = None
+    if isinstance(exp, datetime):
+        if exp.tzinfo is None: exp = exp.replace(tzinfo=timezone.utc)
+        if exp < datetime.now(timezone.utc):
+            await db.user_sessions.delete_one({"session_token": token})
+            return None
+    u = await db.users.find_one({"id": session["user_id"]}, {"_id": 0, "hashed_password": 0})
+    return u
+
+async def get_current_user(authorization: Optional[str] = Header(None)):
+    token = _extract_bearer(authorization)
+    if not token: raise HTTPException(401, "Not authenticated")
+    user = await _user_from_token(token)
+    if not user: raise HTTPException(401, "Invalid or expired token")
     return user
+
+async def get_optional_user(authorization: Optional[str] = Header(None)):
+    """Same as get_current_user but returns None for unauthenticated guests
+    instead of raising. Used on read-only browseable endpoints (spot feed,
+    bounty markers, etc.) so Guest Mode users can explore the map."""
+    token = _extract_bearer(authorization)
+    if not token: return None
+    try:
+        return await _user_from_token(token)
+    except Exception:
+        return None
 
 def haversine_m(lat1, lon1, lat2, lon2):
     R = 6371000
@@ -253,6 +305,99 @@ async def login(body: LoginIn):
 @api_router.get("/auth/me")
 async def me(user=Depends(get_current_user)):
     return user
+
+# ---------- Google OAuth (Emergent-managed) ----------
+class GoogleSessionIn(BaseModel):
+    session_id: str
+
+@api_router.post("/auth/google/session")
+async def google_session(body: GoogleSessionIn):
+    """Exchange a one-time Emergent OAuth session_id for a long-lived
+    session_token and an upserted user record. Frontend gets the
+    session_token back and uses it as a Bearer token like any other JWT."""
+    sid = (body.session_id or "").strip()
+    if not sid:
+        raise HTTPException(400, "Missing session_id")
+
+    # 1) Resolve session_id with Emergent's OAuth server
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            r = await client.get(EMERGENT_OAUTH_SESSION_URL, headers={"X-Session-ID": sid})
+        if r.status_code != 200:
+            raise HTTPException(401, f"OAuth session lookup failed ({r.status_code})")
+        data = r.json()
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(502, f"OAuth service unreachable: {type(e).__name__}")
+
+    email = (data.get("email") or "").lower().strip()
+    name = (data.get("name") or "").strip()
+    picture = data.get("picture") or None
+    session_token = data.get("session_token")
+    if not email or not session_token:
+        raise HTTPException(401, "Incomplete OAuth response")
+
+    # 2) Upsert user by email (don't create duplicates on repeat sign-ins)
+    user = await db.users.find_one({"email": email}, {"_id": 0, "hashed_password": 0})
+    if not user:
+        uid = str(uuid.uuid4())
+        # Generate a friendly username from email/name; ensure uniqueness
+        base = (name or email.split("@")[0]).lower().replace(" ", "_")[:18] or f"user_{uid[:6]}"
+        candidate = base
+        suffix = 0
+        while await db.users.find_one({"username": candidate}):
+            suffix += 1
+            candidate = f"{base}{suffix}"[:24]
+        user = {
+            "id": uid, "username": candidate,
+            "email": email, "name": name, "picture": picture,
+            "google_id": data.get("id"),
+            "auth_provider": "google",
+            "promo_balance": SIGNUP_PROMO_CREDITS, "cash_balance": 0,
+            "available": True, "lat": None, "lng": None,
+            "rating_avg": 5.0, "rating_count": 0, "tasks_done": 0,
+            "upi_id": None, "strikes": 0,
+            "created_at": now_utc(),
+        }
+        await db.users.insert_one(user)
+        await db.transactions.insert_one({
+            "id": str(uuid.uuid4()), "user_id": uid, "type": "signup_bonus",
+            "amount": SIGNUP_PROMO_CREDITS, "balance_type": "promo", "created_at": now_utc()
+        })
+        user.pop("_id", None)
+    else:
+        # Refresh picture/name on every login so changes propagate
+        await db.users.update_one(
+            {"id": user["id"]},
+            {"$set": {"name": name or user.get("name"), "picture": picture or user.get("picture"),
+                      "google_id": data.get("id") or user.get("google_id"),
+                      "auth_provider": user.get("auth_provider") or "google"}},
+        )
+
+    # 3) Persist the session (server-side store, NOT a JWT) for 7 days
+    expires = datetime.now(timezone.utc) + timedelta(days=SESSION_TTL_DAYS)
+    await db.user_sessions.update_one(
+        {"session_token": session_token},
+        {"$set": {
+            "session_token": session_token,
+            "user_id": user["id"],
+            "expires_at": expires.isoformat(),
+            "created_at": now_utc(),
+        }},
+        upsert=True,
+    )
+    user.pop("hashed_password", None); user.pop("_id", None)
+    return {"token": session_token, "user": user}
+
+@api_router.post("/auth/logout")
+async def logout(authorization: Optional[str] = Header(None)):
+    """Invalidate the session_token if present. JWT-based legacy tokens are
+    stateless so logout for those is purely a client-side clearStore."""
+    tok = _extract_bearer(authorization)
+    if tok:
+        await db.user_sessions.delete_one({"session_token": tok})
+    return {"ok": True}
 
 async def send_expo_push(tokens: List[str], title: str, body: str, data: dict = None):
     if not tokens: return
@@ -667,7 +812,7 @@ async def withdraw(body: WithdrawIn, user=Depends(get_current_user)):
     return {"ok": True, "payout_id": payout_id, "amount": body.amount, "upi_id": full["upi_id"], "mock": True}
 
 @api_router.get("/bounties/nearby")
-async def bounties_nearby(lat: float, lng: float, user=Depends(get_current_user)):
+async def bounties_nearby(lat: float, lng: float, user=Depends(get_optional_user)):
     """Active bounty pins within 5km for map display."""
     now = datetime.now(timezone.utc)
     cursor = db.requests.find({"status": "pending", "bounty": True}, {"_id": 0, "media_base64": 0, "messages": 0})
@@ -777,7 +922,7 @@ async def spot_publish(body: SpotPublishIn, user=Depends(get_current_user)):
 
 @api_router.get("/spot/nearby")
 async def spot_nearby(lat: float, lng: float, radius_m: float = SPOT_FEED_RADIUS_M,
-                      hot_only: bool = False, user=Depends(get_current_user)):
+                      hot_only: bool = False, user=Depends(get_optional_user)):
     """Returns CLUSTERED spots within radius for map markers.
     Each cluster = posts within SPOT_CLUSTER_RADIUS_M of an anchor."""
     cursor = db.spot_posts.find({"removed": {"$ne": True}}, {"_id": 0, "media_base64": 0})
@@ -813,52 +958,54 @@ async def spot_nearby(lat: float, lng: float, radius_m: float = SPOT_FEED_RADIUS
     return clusters
 
 @api_router.get("/spot/cluster")
-async def spot_cluster(lat: float, lng: float, user=Depends(get_current_user)):
-    """All active posts within 50m of (lat,lng) — used for the per-spot timeline screen."""
+async def spot_cluster(lat: float, lng: float, user=Depends(get_optional_user)):
+    """All active posts within 50m of (lat,lng) — used for the per-spot timeline screen.
+    Guest-readable; reactions still require auth."""
     cursor = db.spot_posts.find({"removed": {"$ne": True}}, {"_id": 0})
     out = []
     async for p in cursor:
         if not _spot_active(p): continue
         if haversine_m(lat, lng, p["lat"], p["lng"]) <= SPOT_CLUSTER_RADIUS_M:
-            out.append(_public_post(p, viewer_id=user["id"]))
+            out.append(_public_post(p, viewer_id=(user["id"] if user else None)))
     out.sort(key=lambda x: x["created_at"], reverse=True)
     return out
 
 @api_router.get("/spot/live-now")
 async def spot_live_now(lat: float, lng: float, radius_m: float = SPOT_FEED_RADIUS_M,
-                        limit: int = 10, user=Depends(get_current_user)):
-    """Top live (<1h) posts near user — for the 'What's Live Now' carousel."""
+                        limit: int = 10, user=Depends(get_optional_user)):
+    """Top live (<1h) posts near user — for the 'What's Live Now' carousel. Guest-readable."""
     cursor = db.spot_posts.find({"removed": {"$ne": True}}, {"_id": 0})
     out = []
     async for p in cursor:
         if not _spot_active(p): continue
         if not _is_hot(p["created_at"]): continue
         if haversine_m(lat, lng, p["lat"], p["lng"]) > radius_m: continue
-        out.append(_public_post(p, viewer_id=user["id"]))
+        out.append(_public_post(p, viewer_id=(user["id"] if user else None)))
     out.sort(key=lambda x: x["created_at"], reverse=True)
     return out[:limit]
 
 @api_router.get("/spot/feed")
-async def spot_feed(limit: int = 30, user=Depends(get_current_user)):
-    """Global recent feed, newest first. Used in the bottom-sheet on the map."""
+async def spot_feed(limit: int = 30, user=Depends(get_optional_user)):
+    """Global recent feed, newest first. Used in the bottom-sheet on the map. Guest-readable."""
     cursor = db.spot_posts.find({"removed": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).limit(limit * 2)
     out = []
     async for p in cursor:
         if not _spot_active(p): continue
-        out.append(_public_post(p, viewer_id=user["id"]))
+        out.append(_public_post(p, viewer_id=(user["id"] if user else None)))
         if len(out) >= limit: break
     return out
 
 @api_router.get("/spot/{spot_id}")
-async def spot_get(spot_id: str, user=Depends(get_current_user)):
+async def spot_get(spot_id: str, user=Depends(get_optional_user)):
     p = await db.spot_posts.find_one({"id": spot_id}, {"_id": 0})
     if not p or not _spot_active(p):
         raise HTTPException(404, "Spot not found or expired")
     # Increment view count, but not for the receiver themselves
-    if p.get("receiver_id") != user["id"]:
+    viewer_id = user["id"] if user else None
+    if p.get("receiver_id") != viewer_id:
         await db.spot_posts.update_one({"id": spot_id}, {"$inc": {"view_count": 1}})
         p["view_count"] = p.get("view_count", 0) + 1
-    return _public_post(p, viewer_id=user["id"])
+    return _public_post(p, viewer_id=viewer_id)
 
 @api_router.post("/spot/react")
 async def spot_react(body: SpotReactIn, user=Depends(get_current_user)):
@@ -910,6 +1057,20 @@ async def root():
 
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+@app.on_event("startup")
+async def _ensure_indexes():
+    """Create MongoDB indexes idempotently. Safe on every reload."""
+    try:
+        # Users — username is the historical identity; email is the OAuth identity
+        await db.users.create_index("username", unique=True, sparse=True)
+        await db.users.create_index("email", unique=True, sparse=True)
+        await db.users.create_index("id", unique=True)
+        # Sessions for Google OAuth
+        await db.user_sessions.create_index("session_token", unique=True)
+        await db.user_sessions.create_index("user_id")
+    except Exception as e:
+        logging.warning("index creation failed: %s", e)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():

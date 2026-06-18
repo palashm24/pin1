@@ -27,7 +27,7 @@ function distM(aLat: number, aLng: number, bLat: number, bLng: number) {
 type PlaceResult = { display_name: string; lat: string; lon: string };
 
 export default function MapScreen() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, isGuest } = useAuth();
   const router = useRouter();
   const [region, setRegion] = useState({ latitude: 19.076, longitude: 72.8777, latitudeDelta: 0.003, longitudeDelta: 0.003 });
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
@@ -127,6 +127,17 @@ export default function MapScreen() {
   }, [refresh, pin?.lat, pin?.lng]));
 
   const onRequest = () => {
+    if (isGuest || !user) {
+      Alert.alert(
+        'Sign up to request',
+        'You\'re browsing as a guest. Create a free account to request live photos and earn credits.',
+        [
+          { text: 'Maybe later', style: 'cancel' },
+          { text: 'Sign up', onPress: () => router.replace('/(auth)/login') },
+        ],
+      );
+      return;
+    }
     if (!pin) { Alert.alert('Pick a spot', 'Tap on map to place pin'); return; }
     router.push({ pathname: '/request-create', params: { lat: String(pin.lat), lng: String(pin.lng) } });
   };
@@ -135,8 +146,8 @@ export default function MapScreen() {
     <SafeAreaView style={s.container} edges={['top']}>
       <View style={s.header}>
         <View>
-          <Text style={s.label}>RADAR · ACTIVE</Text>
-          <Text style={s.username} testID="map-username">{user?.username}</Text>
+          <Text style={s.label}>{isGuest ? 'GUEST · BROWSING' : 'RADAR · ACTIVE'}</Text>
+          <Text style={s.username} testID="map-username">{user?.username || 'guest'}</Text>
         </View>
         <View style={s.credits} testID="map-credits-pill">
           <Ionicons name="flash" size={14} color={C.primary} />

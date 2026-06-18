@@ -363,9 +363,12 @@ class TestBounties:
         ids = [b["id"] for b in r.json()]
         assert rid not in ids, "5km filter failed - bounty visible from 100km away"
 
-    def test_bounties_nearby_requires_auth(self):
+    def test_bounties_nearby_guest_readable(self):
+        """Iteration 5 (Guest Mode): /api/bounties/nearby is now guest-readable
+        (uses get_optional_user). Unauthenticated requests return 200 with a list."""
         r = requests.get(f"{BASE_URL}/api/bounties/nearby", params={"lat": 0, "lng": 0})
-        assert r.status_code == 401
+        assert r.status_code == 200
+        assert isinstance(r.json(), list)
 
     def test_location_update_within_100m_records_notified(self):
         """When an available user posts location within 100m of a bounty,
