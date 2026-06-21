@@ -5,23 +5,25 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { Ionicons, MaterialIcons, MaterialCommunityIcons, FontAwesome5 } from '@expo/vector-icons';
 import { View, ActivityIndicator, Platform } from 'react-native';
 import { C } from '../src/theme';
 
-// Keep splash up until fonts (and any other critical assets) are ready.
-// On Android specifically, loading icon fonts lazily can fail with
-// "Font file ... is empty" — pre-loading here fixes it.
+// Keep splash up until fonts are ready.
+// IMPORTANT: We load vector-icon fonts from our OWN /assets/fonts copies
+// (NOT from @expo/vector-icons' node_modules vendor path). On Android Expo Go
+// the vendor path occasionally resolves to an empty file and crashes with
+// "Font file for ionicons is empty". Bundling our own copy fixes it forever.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
-  // Bundle every vector-icon font we actually use across the app.
-  // Loading these up-front prevents Android's lazy-load race.
   const [fontsLoaded, fontError] = useFonts({
-    ...Ionicons.font,
-    ...MaterialIcons.font,
-    ...MaterialCommunityIcons.font,
-    ...FontAwesome5.font,
+    // Font family names must match exactly what @expo/vector-icons expects internally.
+    Ionicons: require('../assets/fonts/Ionicons.ttf'),
+    MaterialIcons: require('../assets/fonts/MaterialIcons.ttf'),
+    MaterialCommunityIcons: require('../assets/fonts/MaterialCommunityIcons.ttf'),
+    FontAwesome5_Solid: require('../assets/fonts/FontAwesome5_Solid.ttf'),
+    FontAwesome5_Regular: require('../assets/fonts/FontAwesome5_Regular.ttf'),
+    FontAwesome5_Brands: require('../assets/fonts/FontAwesome5_Brands.ttf'),
   });
 
   useEffect(() => {

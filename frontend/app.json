@@ -46,7 +46,19 @@
         }
       ],
       "expo-secure-store",
-      "expo-font"
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Ionicons.ttf",
+            "./assets/fonts/MaterialIcons.ttf",
+            "./assets/fonts/MaterialCommunityIcons.ttf",
+            "./assets/fonts/FontAwesome5_Solid.ttf",
+            "./assets/fonts/FontAwesome5_Regular.ttf",
+            "./assets/fonts/FontAwesome5_Brands.ttf"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
