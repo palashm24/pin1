@@ -248,3 +248,108 @@ _Last updated: 2026-06-08 (Feature Backlog added)_
 
 _Last updated: 2026-06-08 (T&S architecture committed)_
 
+
+
+---
+
+## 14. Payments architecture (global launch)
+
+**Problem:** Today only mocked UPI works → unusable outside India. Razorpay alone can't reach US/EU. Apple Pay / Google Pay / cards not wired.
+
+**Solution:** Two-processor split, routed by user country.
+
+### Processor matrix
+| User country | Processor | Payment methods enabled |
+|---|---|---|
+| India 🇮🇳 | **Razorpay** | UPI · cards · netbanking · Paytm · PhonePe · EMI |
+| Rest of world 🌍 | **Stripe** | Cards (Visa, MC, Amex) · Apple Pay · Google Pay · Link · ACH (US) · SEPA (EU) |
+
+- Country detected at signup (reverse-geocode user's GPS via OSM Nominatim, free)
+- Locked at signup, immutable without support — pairs with the "same-country matching" rule
+- Apple Pay + Google Pay are FREE with Stripe's Payment Element — no extra integration
+- **Skip Amazon Pay for V1** (slow approval, low conversion vs Apple/Google Pay)
+
+### Top-up vs withdrawal
+- **Top-up (money in):**
+  - India users → Razorpay Checkout
+  - Everyone else → Stripe Payment Element
+- **Withdrawal (money out):**
+  - India users → Razorpay UPI/IMPS payout
+  - Everyone else → Stripe Connect Express (debit-card payout / bank transfer)
+- Recommended **V1 shortcut:** ship Stripe top-up only for non-India. Defer Stripe Connect payout. Process non-India withdrawals manually for 3 months until volume justifies Connect onboarding.
+
+### Required from user before build
+- **Razorpay live keys** (already has business account)
+- **Stripe account + publishable key + secret key** (24-48h approval for real businesses)
+
+### Effort estimate
+- Razorpay un-mock (top-up + payout): ~6-8 iterations
+- Stripe top-up (global cards + Apple Pay + Google Pay): ~8-10 iterations
+- Stripe Connect Express payout: ~6-8 iterations (DEFER for V1)
+- Country-based routing logic: ~2-3 iterations
+- **V1 minimum (Razorpay + Stripe top-up only): ~16-20 iterations**
+
+### Per-transaction fees (your cost)
+- Razorpay UPI: ~1%
+- Razorpay cards: ~2%
+- Stripe cards: 2.9% + $0.30
+- Stripe Apple/Google Pay: same as cards
+- Stripe Connect Express payout: $2 + 0.25% per payout
+
+### App Store / Play Store IAP question (must resolve before submit)
+Apple/Google generally require IAP for "digital goods consumed in-app". pin1 credits sit in a grey zone because they're used to commission *real-world* physical services (a person takes a photo). Marketplace apps like Uber, Fiverr, DoorDash use direct payment processors successfully — precedent exists. **Plan:** submit with Razorpay/Stripe and respond to Apple's review if they push back; have IAP as Plan B.
+
+---
+
+## 15. Multi-country pricing strategy
+
+**Problem:** Photo = 5cr / Video = 10cr (mapped 1:1 to ₹) is way too cheap for US/UK/EU users — and too cheap to attract receivers in those markets. Solution: same credits, different cash conversion rate per tier.
+
+### Three-tier pricing model
+
+| Tier | Countries | Currency | 1 credit = | Photo (5cr) | Video (10cr) | Min top-up |
+|---|---|---|---|---|---|---|
+| **T1 — High income** | 🇺🇸 🇨🇦 🇬🇧 🇦🇺 🇳🇿 🇯🇵 🇰🇷 🇸🇬 🇦🇪 🇸🇦 🇮🇪 🇩🇪 🇫🇷 🇮🇹 🇪🇸 🇳🇱 🇨🇭 🇸🇪 🇳🇴 🇩🇰 🇫🇮 (most of EU) | USD | $0.20 | **$1** | **$2** | $5 |
+| **T2 — Mid income** | 🇧🇷 🇲🇽 🇹🇷 🇿🇦 🇲🇾 🇹🇭 🇵🇭 🇻🇳 🇨🇴 🇨🇱 🇦🇷 🇵🇱 🇨🇿 🇭🇺 🇷🇺 | USD | $0.05 | **$0.25** | **$0.50** | $2 |
+| **T3 — Lower income** | 🇮🇳 🇧🇩 🇵🇰 🇱🇰 🇳🇵 🇳🇬 🇰🇪 🇮🇩 🇪🇬 | INR / local | ₹1 | **₹5** | **₹10** | ₹50 |
+
+### Why this works
+- **Receivers are paid fairly** in their own market — a US gig is worth $1 for a quick photo, not 12¢
+- **Sources never see "credits"** — UI shows their local currency, hides the underlying credit system
+- **Country lock + tier lock at signup** = receiver and source always operate in the same tier (paired with the "same-country matching" rule). No cross-tier credit arbitrage possible.
+- **Internally everything is still 1 credit = 1 credit** — wallet math, escrow, refunds all stay simple
+
+### How users experience it
+| User in… | Sees on REQUEST screen | Sees on EARN screen |
+|---|---|---|
+| Mumbai | "Photo ₹5 · Video ₹10" | "Earned ₹15 today" |
+| New York | "Photo $1 · Video $2" | "Earned $5 today" |
+| Manila | "Photo $0.25 · Video $0.50" | "Earned $1.50 today" |
+
+### Bounties scale with the tier
+- T1 bounties: $2 / $5 / $10 / $20 (escalating with urgency)
+- T2 bounties: $0.50 / $1 / $2 / $5
+- T3 bounties: ₹10 / ₹25 / ₹50 / ₹100
+
+### Implementation effort
+- Add `country_code` + `pricing_tier` columns to users — ~1 iteration
+- Tier-aware pricing constants in backend — ~1 iteration
+- Currency-formatter helper on frontend — ~1 iteration
+- Total: **~3-4 iterations**
+
+### Tier maintenance
+- Once a quarter, glance at GDP-per-capita rankings; move a country between tiers if it's drifted
+- Add a new country = one line in the country→tier map
+- Currency display uses native `Intl.NumberFormat` (free, built into JS)
+
+### Decision rule for "is this country T1, T2, or T3?"
+Use World Bank income group as the default:
+- **High Income** (GNI/capita ≥ $14,005) → T1
+- **Upper-middle Income** ($4,516–$14,005) → T2
+- **Lower-middle + Low Income** (≤ $4,515) → T3
+
+Override only if you have a strong market-specific reason (e.g., UAE is "high income" but receivers there will accept lower rates → keep T1).
+
+---
+
+_Last updated: 2026-06-21 (Sections 14 + 15 added — Payments & Pricing)_
