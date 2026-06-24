@@ -303,53 +303,64 @@ Apple/Google generally require IAP for "digital goods consumed in-app". pin1 cre
 
 ## 15. Multi-country pricing strategy
 
-**Problem:** Photo = 5cr / Video = 10cr (mapped 1:1 to ₹) is way too cheap for US/UK/EU users — and too cheap to attract receivers in those markets. Solution: same credits, different cash conversion rate per tier.
+**Problem:** Photo = 5cr / Video = 10cr (mapped 1:1 to ₹) is way too cheap for US/UK/EU users — and too cheap to attract receivers in those markets. Solution: same credits internally, different cash conversion rate per tier.
 
-### Three-tier pricing model
+### Three-tier pricing model (UPDATED)
 
-| Tier | Countries | Currency | 1 credit = | Photo (5cr) | Video (10cr) | Min top-up |
-|---|---|---|---|---|---|---|
-| **T1 — High income** | 🇺🇸 🇨🇦 🇬🇧 🇦🇺 🇳🇿 🇯🇵 🇰🇷 🇸🇬 🇦🇪 🇸🇦 🇮🇪 🇩🇪 🇫🇷 🇮🇹 🇪🇸 🇳🇱 🇨🇭 🇸🇪 🇳🇴 🇩🇰 🇫🇮 (most of EU) | USD | $0.20 | **$1** | **$2** | $5 |
-| **T2 — Mid income** | 🇧🇷 🇲🇽 🇹🇷 🇿🇦 🇲🇾 🇹🇭 🇵🇭 🇻🇳 🇨🇴 🇨🇱 🇦🇷 🇵🇱 🇨🇿 🇭🇺 🇷🇺 | USD | $0.05 | **$0.25** | **$0.50** | $2 |
-| **T3 — Lower income** | 🇮🇳 🇧🇩 🇵🇰 🇱🇰 🇳🇵 🇳🇬 🇰🇪 🇮🇩 🇪🇬 | INR / local | ₹1 | **₹5** | **₹10** | ₹50 |
+| Tier | Countries | Currency | Photo | Video | Min top-up |
+|---|---|---|---|---|---|
+| **T1 — High income** | 🇺🇸 🇨🇦 🇬🇧 🇦🇺 🇳🇿 🇯🇵 🇰🇷 🇸🇬 🇦🇪 🇸🇦 🇮🇪 🇩🇪 🇫🇷 🇮🇹 🇪🇸 🇳🇱 🇨🇭 🇸🇪 🇳🇴 🇩🇰 🇫🇮 (most of EU) | USD | **$3** | **$5** | $10 |
+| **T2 — Mid income** | 🇧🇷 🇲🇽 🇹🇷 🇿🇦 🇲🇾 🇹🇭 🇵🇭 🇻🇳 🇨🇴 🇨🇱 🇦🇷 🇵🇱 🇨🇿 🇭🇺 🇷🇺 | USD | **$0.25** | **$0.50** | $2 |
+| **T3 — Lower income** | 🇮🇳 🇧🇩 🇵🇰 🇱🇰 🇳🇵 🇳🇬 🇰🇪 🇮🇩 🇪🇬 | INR / local | **₹5** | **₹10** | ₹50 |
+
+### Internal model
+- All prices stored in the smallest unit of local currency (cents / paise) on the request document.
+- `pricing_tier` is stamped on the user at signup based on `country_code`.
+- The "credit" abstraction stays inside the wallet (for promos, signup bonus, reaction-bonus accounting) — but **what the user sees on Request / Earn screens is always local currency**.
 
 ### Why this works
-- **Receivers are paid fairly** in their own market — a US gig is worth $1 for a quick photo, not 12¢
-- **Sources never see "credits"** — UI shows their local currency, hides the underlying credit system
-- **Country lock + tier lock at signup** = receiver and source always operate in the same tier (paired with the "same-country matching" rule). No cross-tier credit arbitrage possible.
-- **Internally everything is still 1 credit = 1 credit** — wallet math, escrow, refunds all stay simple
+- **Receivers are paid fairly** in their own market — a US gig is worth $3 for a quick photo, not 12¢
+- **Sources never see "credits"** — UI shows their local currency, hides the underlying accounting
+- **Country lock + tier lock at signup** = receiver and source always operate in the same tier (paired with the "same-country matching" rule). No cross-tier arbitrage possible.
 
 ### How users experience it
 | User in… | Sees on REQUEST screen | Sees on EARN screen |
 |---|---|---|
 | Mumbai | "Photo ₹5 · Video ₹10" | "Earned ₹15 today" |
-| New York | "Photo $1 · Video $2" | "Earned $5 today" |
+| New York | "Photo $3 · Video $5" | "Earned $11 today" |
 | Manila | "Photo $0.25 · Video $0.50" | "Earned $1.50 today" |
 
-### Bounties scale with the tier
-- T1 bounties: $2 / $5 / $10 / $20 (escalating with urgency)
-- T2 bounties: $0.50 / $1 / $2 / $5
-- T3 bounties: ₹10 / ₹25 / ₹50 / ₹100
+### Bounties scale with the tier (escalating reward as bounty ages)
+- **T1 bounties:** $5 (fresh) → $10 (1h old) → $20 (2h old)
+- **T2 bounties:** $1 → $2 → $5
+- **T3 bounties:** ₹25 → ₹50 → ₹100
+
+### Signup welcome bonus (still useful as a hook)
+- **T1:** $9 promo credit (= 3 photos worth)
+- **T2:** $0.75 promo credit
+- **T3:** ₹15 promo credit
+
+### Reaction bonus (Spot Feed) tuned per tier
+- Currently +5 promo credits at 10 reactions. After tier rollout:
+  - T1: +$1 at 10 reactions
+  - T2: +$0.10
+  - T3: +₹3
 
 ### Implementation effort
 - Add `country_code` + `pricing_tier` columns to users — ~1 iteration
-- Tier-aware pricing constants in backend — ~1 iteration
-- Currency-formatter helper on frontend — ~1 iteration
-- Total: **~3-4 iterations**
+- Tier-aware pricing constants on backend (photo/video/bounty/signup_bonus/reaction_bonus) — ~1 iteration
+- Currency-formatter helper on frontend using native `Intl.NumberFormat` — ~1 iteration
+- Replace "credits" labels with formatted local currency in 12+ screens — ~1-2 iterations
+- Total: **~4-5 iterations**
 
-### Tier maintenance
-- Once a quarter, glance at GDP-per-capita rankings; move a country between tiers if it's drifted
-- Add a new country = one line in the country→tier map
-- Currency display uses native `Intl.NumberFormat` (free, built into JS)
-
-### Decision rule for "is this country T1, T2, or T3?"
-Use World Bank income group as the default:
+### Decision rule for new country → tier
+Use **World Bank income group** as the default:
 - **High Income** (GNI/capita ≥ $14,005) → T1
 - **Upper-middle Income** ($4,516–$14,005) → T2
 - **Lower-middle + Low Income** (≤ $4,515) → T3
 
-Override only if you have a strong market-specific reason (e.g., UAE is "high income" but receivers there will accept lower rates → keep T1).
+Override only if you have a strong market-specific reason (e.g., UAE/Saudi may earn less interest at $3 — could keep T1 anyway since GCC users have strong spending power).
 
 ---
 
-_Last updated: 2026-06-21 (Sections 14 + 15 added — Payments & Pricing)_
+_Last updated: 2026-06-21 (Section 15 T1 pricing updated → $3 photo / $5 video)_
