@@ -1,0 +1,49 @@
+{
+  "summary": "Iteration 6 (Multi-country pricing tiers T1/T2/T3) backend tests COMPLETE. New suite /app/backend/tests/test_pricing_tiers.py: 16/16 PASS. Verified end-to-end: (1) GET /api/pricing/me — guest returns T3 INR ₹ photo_cost=5/reward=3, video=10/5; US user T1 USD $ photo=6/4, video=10/6, credit_value=0.50; BR user T2 USD photo=5/3, video=10/6, credit_value=0.05; unknown 'ZZ' falls back to T3; lowercase 'us' normalised to 'US'/T1. (2) /api/auth/signup with country_code='US' → user.country_code='US', promo_balance=18 (T1 signup bonus); without country_code → 'IN'/T3 with 100 promo; country_code='BR' → 15 promo. (3) /api/requests/create cost is tier-aware: T3 photo deducts 5 (100→95), T1 photo deducts 6 (18→12), T1 video deducts 10 (18→8). Response embeds correct cost+reward. (4) Full T1 happy-path (create→accept→deliver→rate 5★): source -6, receiver +4, platform take exactly 2 — NOT the old 5/3 split. (5) /requests/extra-media uses SOURCE's tier (NOT receiver's, NOT hardcoded): T1 source extra photo charged 6, receiver credited 4, em.json()['charged']==6. T3 extra photo still charges 5 and credits 3 (backwards-compat). (6) Legacy seeded user agent_one (no country_code field) still resolves to T3 on /pricing/me, and /requests/create still deducts 5 — confirming pricing module's 'IN' fallback. Web bundle compiles clean (1391 modules, Web Bundled 2420ms, no errors in expo.out.log). Regression sweep (test_pin1_backend + test_spot_backend + test_moderation + test_auth_guest_google) = 75 passed, 8 failed, 2 errors — ALL 10 non-passes are PRE-EXISTING flakes (TestActiveAndConcurrent TEST_ user pollution documented in iter4/5; 6 test_auth_guest_google ASGI/httpx monkeypatch event-loop issues unrelated to pricing; 2 test_moderation failures where Gemini Layer 3 rejects the synthetic PNG as 'geometric shapes, not a photo of marine drive promenade'). None of the 10 failures involve pricing, signup country_code, or wallet deltas.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/pricing/me", "issue": "When user is authenticated but their doc has no country_code field stored, the endpoint correctly falls back to IN/T3 — verified with agent_one. Good. No fix needed."},
+      {"endpoint": "POST /api/auth/signup", "issue": "country_code Pydantic field is Optional[str] with default 'IN', min/max length=2. Lowercase 'us' is accepted and uppercased server-side. 3-letter or single-letter codes (e.g. 'USA', 'U') get 422 — this is enforced by Pydantic min/max_length=2 and is appropriate."},
+      {"endpoint": "POST /requests/create (T1)", "issue": "Error message for insufficient promo still references generic 'Need {cost} promo credits' (currency-agnostic), but the cash branch hardcodes '₹{cost} in cash wallet' (line 511). For T1/T2 users this will display '₹6 in cash wallet' which is wrong currency. Cosmetic, low priority — main agent should make the error message tier-aware."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pricing_tiers.py",
+    "/app/test_reports/pytest/pricing_results.xml",
+    "/app/test_reports/pytest/regression_results.xml"
+  ],
+  "action_items": [
+    "(Low priority) server.py line 511 hardcodes '₹' in the 'Insufficient cash balance' HTTPException message. Should use pricing_for(user)['symbol'] so T1/T2 users see '$' instead of '₹'. Same applies anywhere user-facing money strings are rendered server-side.",
+    "(Pre-existing, unchanged from iter5) Stabilise TestActiveAndConcurrent — TEST_ users accumulate at fixed lat/lng over repeated runs and push the new agent out of tier1's top-3 by rating tie-break.",
+    "(Pre-existing) test_auth_guest_google in-process ASGI tests (TestSessionTokenAuth, TestGoogleSessionMocked, TestLogout::test_logout_with_session_token_deletes_row, TestStartupIndexes) appear to flake when run as part of a larger suite — pass individually per iter5, but fail when run after other suites. Likely event-loop / motor client reuse issue. Not pricing-related.",
+    "(Pre-existing) test_moderation Gemini Layer 3 path is non-deterministic: synthetic PNG payloads occasionally get rejected as 'geometric shapes'. Consider stubbing the LLM call or using a real JPEG fixture for the happy-path test."
+  ],
+  "critical_code_review_comments": [
+    "pricing.py is clean and well-bounded: a single source of truth (PRICING_TIERS) plus 3 tiny helpers (tier_for_country / pricing_for / media_cost_reward). No DRY violations. Country dict could grow large but is data, not code.",
+    "server.py /requests/create line 500 and /requests/extra-media line 746 both correctly use media_cost_reward(user_doc, body.media_type) — extra-media correctly resolves the SOURCE's user doc, not the receiver's, so cost+reward follow the requester's tier as designed.",
+    "pricing_for() correctly handles BOTH a user dict and a raw country_code string — see /pricing/me which passes the bare cc string. Good polymorphism.",
+    "/auth/signup correctly upserts country_code on user doc AND sizes the signup_bonus per tier (line 277-294). signup_bonus transaction also persists for audit.",
+    "Backwards compat is preserved because (a) pricing.py defaults code='IN' when user_doc has no country_code, and (b) T3 cost/reward values are byte-identical to pre-iteration-6 (5cr/3cr photo, 10cr/5cr video). Verified via legacy agent_one login still costing exactly 5cr per photo.",
+    "MINOR: /requests/create line 511 hardcodes '₹' in error message — only place I see leaked currency symbol. Should use pricing_for(user)['symbol'].",
+    "MINOR: server.py is now 1105 lines — still over the 700-line guideline noted in iter5. Same recommendation: split into routers/auth.py, routers/requests.py, routers/wallet.py, routers/spot.py."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_pricing_tiers.py (NEW — 16 tests, 5 classes)"
+  ],
+  "success_rate": {
+    "backend": "Pricing suite: 100% (16/16). Combined regression sweep: 75/85 = 88% — all 10 non-passes are pre-existing flakes documented in iter4/5 and confirmed unrelated to pricing changes (LLM moderation env flake, ASGI httpx event-loop, TEST_ user pollution).",
+    "frontend": "Out of scope. Web bundle compiles clean (1391 modules, no errors in expo.out.log)."
+  },
+  "seed_data_creation": "~25 new TEST_<uuid> users created via /auth/signup (mix of country_code US, BR, IN, ZZ, lowercase 'us', and no country_code). Each used in 1-2 requests for cost/reward verification; agent_one used for legacy T3 backwards-compat check.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: `EXPO_BACKEND_URL=https://location-lens-beta.preview.emergentagent.com pytest /app/backend/tests/test_pricing_tiers.py -v` (≈20s, all 16 must pass). The Layer3 patched and in-process auth tests in test_moderation.py + test_auth_guest_google.py are intentionally flaky in this environment — DO NOT count them as regressions unless you can also reproduce the failure when the file is run in isolation. test_pin1_backend.py TestActiveAndConcurrent has been flaking since iter4 because TEST_ users at lat=28.6139,lng=77.209 accumulate over runs.",
+  "rca_of_issue": "N/A — no functional defects found in pricing implementation. The two backward-compat behaviors tested (legacy users with NO country_code field → T3; signup default → IN/T3) both work correctly because pricing.pricing_for() defaults user_or_country.get('country_code') or 'IN'. The wallet bucket arithmetic (source -cost, receiver +reward, platform take = cost-reward) is correctly tier-aware in BOTH /requests/create+deliver+rate AND /requests/extra-media. Recommend main agent address the cosmetic hardcoded '₹' in line 511 of server.py before T1/T2 rollout."
+}

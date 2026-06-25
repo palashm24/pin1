@@ -6,6 +6,7 @@ import { C } from '../src/theme';
 import api from '../src/api';
 import { useAuth } from '../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { formatPrice, usePricing } from '../src/pricing';
 
 export default function RequestCreate() {
   const { lat, lng } = useLocalSearchParams<{ lat: string; lng: string }>();
@@ -16,8 +17,10 @@ export default function RequestCreate() {
   const [funding, setFunding] = useState<'auto' | 'promo' | 'cash'>('auto');
   const [busy, setBusy] = useState(false);
   const [fallback, setFallback] = useState<{ rid: string } | null>(null);
+  const pricing = usePricing();
 
-  const cost = type === 'photo' ? 5 : 10;
+  const cost = type === 'photo' ? (pricing?.photo_cost ?? 5) : (pricing?.video_cost ?? 10);
+  const costLabel = formatPrice(cost, pricing);
   const u: any = user;
   const promoBal = u?.promo_balance ?? 0;
   const cashBal = u?.cash_balance ?? 0;
@@ -131,7 +134,7 @@ export default function RequestCreate() {
             </TouchableOpacity>
           </View>
 
-          <View style={s.summary}><Text style={s.sumLabel}>Cost</Text><Text style={s.sumVal}>-{cost} {funding === 'cash' ? '₹' : 'cr'}</Text></View>
+          <View style={s.summary}><Text style={s.sumLabel}>Cost</Text><Text style={s.sumVal}>-{costLabel}</Text></View>
 
           <TouchableOpacity testID="send-request-button" style={s.cta} onPress={submit} disabled={busy}>
             {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.ctaText}>DISPATCH REQUEST</Text>}

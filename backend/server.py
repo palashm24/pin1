@@ -14,6 +14,7 @@ import numpy as np
 import cv2
 import httpx
 from moderation import moderate_text, moderate_image
+from pricing import pricing_for, media_cost_reward, tier_for_country, PRICING_TIERS
 
 # ===== ECONOMIC CONSTANTS =====
 SIGNUP_PROMO_CREDITS = 100        # New user welcome
@@ -194,6 +195,7 @@ async def _release_to_receiver(req: dict, stars: int, auto: bool = False):
 class SignupIn(BaseModel):
     username: str = Field(..., min_length=3, max_length=24)
     password: str = Field(..., min_length=6)
+    country_code: Optional[str] = Field("IN", min_length=2, max_length=2)
 
 class LoginIn(BaseModel):
     username: str
@@ -271,10 +273,14 @@ async def signup(body: SignupIn):
     if await db.users.find_one({"username": body.username}):
         raise HTTPException(400, "Username already taken")
     uid = str(uuid.uuid4())
+    cc = (body.country_code or "IN").upper()
+    tier_cfg = PRICING_TIERS[tier_for_country(cc)]
+    signup_bonus = tier_cfg["signup_bonus"]
     user = {
         "id": uid, "username": body.username,
         "hashed_password": hash_password(body.password),
-        "promo_balance": SIGNUP_PROMO_CREDITS,
+        "country_code": cc,
+        "promo_balance": signup_bonus,
         "cash_balance": 0,
         "available": True, "lat": None, "lng": None,
         "rating_avg": 5.0, "rating_count": 0, "tasks_done": 0,
@@ -284,7 +290,7 @@ async def signup(body: SignupIn):
     await db.users.insert_one(user)
     await db.transactions.insert_one({
         "id": str(uuid.uuid4()), "user_id": uid, "type": "signup_bonus",
-        "amount": SIGNUP_PROMO_CREDITS, "balance_type": "promo", "created_at": now_utc()
+        "amount": signup_bonus, "balance_type": "promo", "created_at": now_utc()
     })
     user.pop("_id", None); user.pop("hashed_password", None)
     return {"token": create_token(uid), "user": user}
@@ -305,6 +311,28 @@ async def login(body: LoginIn):
 @api_router.get("/auth/me")
 async def me(user=Depends(get_current_user)):
     return user
+
+@api_router.get("/pricing/me")
+async def pricing_me(user=Depends(get_optional_user)):
+    """Returns the user's pricing tier metadata.
+    Guests (no auth) get T3 defaults so the UI can still render prices."""
+    cc = (user or {}).get("country_code") if user else "IN"
+    info = pricing_for(cc or "IN")
+    return {
+        "tier": info["tier"],
+        "country_code": info["country_code"],
+        "currency": info["currency"],
+        "symbol": info["symbol"],
+        "credit_value": info["credit_value"],
+        "photo_cost": info["photo_cost"],
+        "photo_reward": info["photo_reward"],
+        "video_cost": info["video_cost"],
+        "video_reward": info["video_reward"],
+        "min_topup_credits": info["min_topup_credits"],
+        "signup_bonus": info["signup_bonus"],
+        "reaction_bonus": info["reaction_bonus"],
+        "bounty_ladder": info["bounty_ladder"],
+    }
 
 # ---------- Google OAuth (Emergent-managed) ----------
 class GoogleSessionIn(BaseModel):
@@ -469,8 +497,7 @@ async def create_request(body: RequestCreateIn, user=Depends(get_current_user)):
                 },
             )
 
-    cost = 5 if body.media_type == 'photo' else 10
-    reward = 3 if body.media_type == 'photo' else 5
+    cost, reward = media_cost_reward(user, body.media_type)
     full = await db.users.find_one({"id": user["id"]})
 
     # Pick funding source
@@ -714,10 +741,10 @@ async def extra_media(body: ExtraMediaIn, user=Depends(get_current_user)):
     score = blur_score(body.media_base64)
     if score is not None and score < BLUR_THRESHOLD:
         raise HTTPException(400, f"Photo too blurry (sharpness {score:.0f}).")
-    cost = 5 if body.media_type == 'photo' else 10
-    reward = 3 if body.media_type == 'photo' else 5
-    bucket = "promo_balance" if r.get("funding_source") == "promo" else "cash_balance"
     source = await db.users.find_one({"id": r["source_id"]})
+    if not source: raise HTTPException(404, "Source not found")
+    cost, reward = media_cost_reward(source, body.media_type)
+    bucket = "promo_balance" if r.get("funding_source") == "promo" else "cash_balance"
     if source.get(bucket, 0) < cost:
         raise HTTPException(402, "Source has insufficient balance for extra media")
     await db.users.update_one({"id": r["source_id"]}, {"$inc": {bucket: -cost}})
