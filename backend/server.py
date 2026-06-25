@@ -508,7 +508,8 @@ async def create_request(body: RequestCreateIn, user=Depends(get_current_user)):
     if funding == 'promo' and promo < cost:
         raise HTTPException(400, f"Insufficient promo balance. Need {cost} promo credits.")
     if funding == 'cash' and cash < cost:
-        raise HTTPException(400, f"Insufficient cash balance. Need ₹{cost} in cash wallet.")
+        sym = pricing_for(user).get("symbol", "₹")
+        raise HTTPException(400, f"Insufficient cash balance. Need {sym}{cost} in cash wallet.")
 
     # Find tier-1 candidates within default radius
     nearby = await find_candidates(body.lat, body.lng, body.radius_m, user["id"])

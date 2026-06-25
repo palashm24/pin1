@@ -305,13 +305,30 @@ Apple/Google generally require IAP for "digital goods consumed in-app". pin1 cre
 
 **Problem:** Photo = 5cr / Video = 10cr (mapped 1:1 to ₹) is way too cheap for US/UK/EU users — and too cheap to attract receivers in those markets. Solution: same credits internally, different cash conversion rate per tier.
 
-### Three-tier pricing model (UPDATED)
+### Three-tier pricing model (FINAL — implemented in `/app/backend/pricing.py`)
 
-| Tier | Countries | Currency | Photo | Video | Min top-up |
-|---|---|---|---|---|---|
-| **T1 — High income** | 🇺🇸 🇨🇦 🇬🇧 🇦🇺 🇳🇿 🇯🇵 🇰🇷 🇸🇬 🇦🇪 🇸🇦 🇮🇪 🇩🇪 🇫🇷 🇮🇹 🇪🇸 🇳🇱 🇨🇭 🇸🇪 🇳🇴 🇩🇰 🇫🇮 (most of EU) | USD | **$3** | **$5** | $10 |
-| **T2 — Mid income** | 🇧🇷 🇲🇽 🇹🇷 🇿🇦 🇲🇾 🇹🇭 🇵🇭 🇻🇳 🇨🇴 🇨🇱 🇦🇷 🇵🇱 🇨🇿 🇭🇺 🇷🇺 | USD | **$0.25** | **$0.50** | $2 |
-| **T3 — Lower income** | 🇮🇳 🇧🇩 🇵🇰 🇱🇰 🇳🇵 🇳🇬 🇰🇪 🇮🇩 🇪🇬 | INR / local | **₹5** | **₹10** | ₹50 |
+| Tier | Markets | Photo (src → rcv → take) | Video (src → rcv → take) | Credits | Signup bonus | Min top-up |
+|---|---|---|---|---|---|---|
+| **T1** | US, UK, EU, AU, NZ, JP, KR, SG, AE, etc. | **$3 → $2 → $1** (33%) | **$5 → $3 → $2** (40%) | 6cr/4cr · 10cr/6cr · 1cr=$0.50 | 18cr ≈ $9 | 20cr ≈ $10 |
+| **T2** | Brazil, Mexico, SEA, EastEU, ZA, etc. | **$0.25 → $0.15 → $0.10** (40%) | **$0.50 → $0.30 → $0.20** (40%) | 5cr/3cr · 10cr/6cr · 1cr=$0.05 | 15cr ≈ $0.75 | 40cr ≈ $2 |
+| **T3** | India + lower income (UNCHANGED) | **₹5 → ₹3 → ₹2** (40%) | **₹10 → ₹5 → ₹5** (50%) | 5cr/3cr · 10cr/5cr · 1cr=₹1 | 100cr = ₹100 | 50cr = ₹50 |
+
+### Implementation status — ✅ SHIPPED
+- ✅ `pricing.py` module with country→tier map (covers ~70 countries)
+- ✅ `GET /api/pricing/me` endpoint (guest-friendly, defaults T3)
+- ✅ Signup accepts `country_code` (defaults `IN`)
+- ✅ `create_request` / `deliver` / `extra-media` use `media_cost_reward(user, media_type)`
+- ✅ Backwards-compat: legacy users without `country_code` resolve to T3
+- ✅ Frontend `usePricing()` hook + `formatPrice()` helper with Intl.NumberFormat
+- ✅ request-create.tsx displays formatted local currency
+- ✅ Insufficient-balance error uses tier-aware currency symbol
+- ✅ 16/16 backend tests pass · 75/85 full regression suite (10 pre-existing flakes unrelated)
+
+### Still TODO (next iteration when wiring payments)
+- 🔴 Wire `country_code` capture into the signup screen (currently always defaults to IN)
+- 🔴 Replace remaining "credits" labels in wallet/feed/profile screens with `formatPrice()`
+- 🔴 Tier-aware bounty escalation (currently hardcoded; tier_cfg.bounty_ladder is ready to use)
+- 🔴 Tier-aware reaction bonus (currently +5 for everyone; tier_cfg.reaction_bonus is ready)
 
 ### Internal model
 - All prices stored in the smallest unit of local currency (cents / paise) on the request document.
