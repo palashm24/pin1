@@ -30,7 +30,7 @@ type Ctx = {
   isGuest: boolean;
   mode: AuthMode;
   signIn: (u: string, p: string) => Promise<void>;
-  signUp: (u: string, p: string) => Promise<void>;
+  signUp: (u: string, p: string, countryCode?: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   continueAsGuest: () => void;
   signOut: () => Promise<void>;
@@ -160,8 +160,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     writeGuestFlag(false);
     setIsGuest(false);
   };
-  const signUp = async (username: string, password: string) => {
-    const { data } = await api.post('/auth/signup', { username, password });
+  const signUp = async (username: string, password: string, countryCode?: string) => {
+    const { data } = await api.post('/auth/signup', { username, password, country_code: countryCode });
     await setToken(data.token);
     setUser(data.user);
     writeGuestFlag(false);
