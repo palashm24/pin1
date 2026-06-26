@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, TextInput, Modal } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, TextInput, Modal, Platform } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
@@ -33,16 +33,78 @@ export default function Wallet() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  // Load Razorpay Checkout JS on web once
+  const loadRazorpayScript = (): Promise<boolean> => new Promise(resolve => {
+    if (Platform.OS !== 'web') return resolve(false);
+    if (typeof document === 'undefined') return resolve(false);
+    if ((window as any).Razorpay) return resolve(true);
+    const s = document.createElement('script');
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.body.appendChild(s);
+  });
+
   const buy = async (pkg: '50' | '200' | '500') => {
     setBusy(pkg);
-    await new Promise(r => setTimeout(r, 1200));
     try {
-      const { data } = await api.post('/wallet/topup', { package: pkg });
-      Alert.alert('Payment successful (MOCK)', `+₹${pkg} added to Cash Wallet. New balance: ₹${data.cash_balance}`);
-      await load();
+      // 1) Ask backend to create a Razorpay order
+      const { data: order } = await api.post('/wallet/topup', { package: pkg });
+
+      if (Platform.OS === 'web') {
+        const ok = await loadRazorpayScript();
+        if (!ok) {
+          Alert.alert('Razorpay unavailable', 'Could not load checkout. Check your internet connection.');
+          setBusy(null); return;
+        }
+        const RazorpayCtor = (window as any).Razorpay;
+        const opts: any = {
+          key: order.key_id,
+          amount: order.amount,
+          currency: order.currency,
+          order_id: order.order_id,
+          name: order.name,
+          description: order.description,
+          prefill: order.prefill,
+          theme: { color: C.primary },
+          handler: async (resp: any) => {
+            try {
+              const { data: ver } = await api.post('/wallet/topup/verify', {
+                razorpay_order_id: resp.razorpay_order_id,
+                razorpay_payment_id: resp.razorpay_payment_id,
+                razorpay_signature: resp.razorpay_signature,
+                package: pkg,
+              });
+              Alert.alert('Payment successful', `+₹${pkg} added. New balance ₹${ver.cash_balance}`);
+              await load();
+            } catch (e: any) {
+              Alert.alert('Verification failed', e?.response?.data?.detail || 'Contact support if amount was debited.');
+            }
+          },
+          modal: { ondismiss: () => setBusy(null) },
+        };
+        const rzp = new RazorpayCtor(opts);
+        rzp.on('payment.failed', (resp: any) => {
+          Alert.alert('Payment failed', resp?.error?.description || 'Try again');
+          setBusy(null);
+        });
+        rzp.open();
+        return;
+      }
+
+      // Native (Expo Go) — instruct user to use web for now.
+      // Production native build will use react-native-razorpay; documented in
+      // PRE_LAUNCH_CHECKLIST. Avoiding the native package here keeps Expo Go working.
+      Alert.alert(
+        'Use a browser to pay',
+        'In-app payments require the production build. For now, open pin1 in your phone\'s browser to top up.',
+      );
     } catch (e: any) {
       Alert.alert('Top-up failed', e?.response?.data?.detail || 'Try again');
-    } finally { setBusy(null); }
+    } finally {
+      // setBusy(null) is handled inside checkout flows when needed
+      setTimeout(() => setBusy(null), 0);
+    }
   };
 
   const saveUpi = async () => {

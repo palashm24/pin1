@@ -6,14 +6,15 @@ Legend: ✅ done · 🟡 in progress · 🔴 not started · ⚠️ partially don
 ---
 
 ## 1. Functionality must be REAL (no mocks in shipped build)
-- 🟡 Razorpay top-up — currently MOCKED (`/api/wallet/topup` returns `mock: true`). MUST replace with real integration before launch.
-- 🟡 Razorpay withdrawal (UPI/IMPS payout) — currently MOCKED. MUST replace.
+- ✅ Razorpay top-up — UN-MOCKED. Real Razorpay test keys wired. Web uses Standard Checkout JS, native build will need `react-native-razorpay` (Expo Go shows "use browser to pay" fallback). India-only (T3); other regions blocked with clear error.
+- 🟡 Razorpay withdrawal (UPI/IMPS payout) — still MOCKED. Wire after launch.
+- 🔴 Stripe top-up for T1/T2 (global cards + Apple Pay + Google Pay) — NOT YET WIRED. Blocks non-India launch.
 - 🟡 Push notifications — Expo push token registration works, but needs `google-services.json` (Android) + APNs key (iOS) wired through Emergent push or Firebase before store submission.
-- 🔴 Background geofencing (`expo-background-task`) — foreground only today. Required so bounty alerts fire when app is backgrounded.
-- ✅ Guest mode + Google sign-in (via Emergent-managed OAuth) — shipped, 36/36 tests pass. Username/password fallback retained.
-- 🟢 SMS-based phone OTP — INTENTIONALLY DROPPED for V1 launch. Re-evaluate based on actual fraud data post-launch.
-- ⚠️ Camera live-only capture works, but verify on real iOS/Android devices (not just web/Expo Go).
-- ⚠️ Anti-screenshot / screen-record protection — verify on real iOS (FLAG_SECURE is Android-only; iOS needs blur-on-snapshot).
+- 🔴 Background geofencing (`expo-background-task`) — foreground only today.
+- ✅ Guest mode + Google sign-in (Emergent-managed OAuth). Username/password fallback retained.
+- 🟢 Phone OTP — INTENTIONALLY DROPPED for V1.
+- ⚠️ Camera live-only capture works, but verify on real iOS/Android devices.
+- ⚠️ Anti-screenshot / screen-record protection — verify on real iOS.
 
 ## 2. Look & feel — no "demo app" smell
 - 🔴 Replace `pin1` placeholder app icon with a finalized 1024×1024 icon (no Expo default).

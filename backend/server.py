@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os, logging, math, uuid, base64
+import hmac, hashlib
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Literal
@@ -247,6 +248,13 @@ class RejectIn(BaseModel):
 
 class TopUpIn(BaseModel):
     package: Literal['50', '200', '500']
+
+class TopUpVerifyIn(BaseModel):
+    razorpay_order_id: str
+    razorpay_payment_id: str
+    razorpay_signature: str
+    package: Literal['50', '200', '500']
+
 
 class BankIn(BaseModel):
     upi_id: str = Field(..., min_length=3, max_length=64)
@@ -805,14 +813,67 @@ async def transactions(user=Depends(get_current_user)):
     return await cursor.to_list(100)
 
 @api_router.post("/wallet/topup")
-async def topup(body: TopUpIn, user=Depends(get_current_user)):
-    """MOCKED Razorpay - adds to CASH balance only (real money in)."""
-    amount = int(body.package)
-    await db.users.update_one({"id": user["id"]}, {"$inc": {"cash_balance": amount}})
-    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "topup_mock",
-        "amount": amount, "balance_type": "cash", "created_at": now_utc()})
+async def topup_create(body: TopUpIn, user=Depends(get_current_user)):
+    """Razorpay top-up: creates an Order. Frontend uses returned order_id +
+    key_id to open Razorpay Checkout. After payment, frontend posts the
+    signature back to /wallet/topup/verify which credits cash_balance.
+    Pricing in INR — top-ups are India-only (T3). Other tiers use Stripe (later)."""
+    if (user.get("country_code") or "IN").upper() != "IN":
+        raise HTTPException(400, "Razorpay top-up is India-only. Other regions: coming soon (Stripe).")
+    amount_inr = int(body.package)            # rupees
+    amount_paise = amount_inr * 100           # Razorpay wants paise
+    key_id = os.environ.get("RAZORPAY_KEY_ID")
+    key_secret = os.environ.get("RAZORPAY_KEY_SECRET")
+    if not key_id or not key_secret:
+        raise HTTPException(500, "Razorpay not configured")
+    try:
+        import razorpay
+        rz = razorpay.Client(auth=(key_id, key_secret))
+        order = rz.order.create({
+            "amount": amount_paise,
+            "currency": "INR",
+            "receipt": f"pin1_{user['id'][:8]}_{int(datetime.now(timezone.utc).timestamp())}",
+            "payment_capture": 1,
+            "notes": {"user_id": user["id"], "package": body.package},
+        })
+    except Exception as e:
+        raise HTTPException(502, f"Razorpay order create failed: {type(e).__name__}: {str(e)[:120]}")
+    return {
+        "order_id": order["id"],
+        "amount": amount_paise,
+        "currency": "INR",
+        "key_id": key_id,
+        "package": body.package,
+        "name": "pin1",
+        "description": f"Wallet top-up · ₹{amount_inr}",
+        "prefill": {"name": user.get("username", ""), "email": user.get("email") or ""},
+    }
+
+@api_router.post("/wallet/topup/verify")
+async def topup_verify(body: TopUpVerifyIn, user=Depends(get_current_user)):
+    """Verify HMAC SHA256 signature server-side, then credit cash_balance."""
+    key_secret = os.environ.get("RAZORPAY_KEY_SECRET")
+    if not key_secret:
+        raise HTTPException(500, "Razorpay not configured")
+    # Idempotency: if we've already credited this payment_id, just return ok
+    if await db.transactions.find_one({"type": "topup", "razorpay_payment_id": body.razorpay_payment_id}):
+        full = await db.users.find_one({"id": user["id"]}, {"_id": 0, "cash_balance": 1})
+        return {"ok": True, "cash_balance": full["cash_balance"], "already_credited": True}
+    payload = f"{body.razorpay_order_id}|{body.razorpay_payment_id}".encode()
+    expected = hmac.new(key_secret.encode(), payload, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, body.razorpay_signature):
+        raise HTTPException(400, "Invalid payment signature")
+    amount_inr = int(body.package)
+    await db.users.update_one({"id": user["id"]}, {"$inc": {"cash_balance": amount_inr}})
+    await db.transactions.insert_one({
+        "id": str(uuid.uuid4()), "user_id": user["id"], "type": "topup",
+        "amount": amount_inr, "balance_type": "cash",
+        "razorpay_order_id": body.razorpay_order_id,
+        "razorpay_payment_id": body.razorpay_payment_id,
+        "created_at": now_utc(),
+    })
     full = await db.users.find_one({"id": user["id"]}, {"_id": 0, "cash_balance": 1})
-    return {"ok": True, "cash_balance": full["cash_balance"], "mock": True}
+    return {"ok": True, "cash_balance": full["cash_balance"]}
 
 @api_router.post("/wallet/bank")
 async def set_bank(body: BankIn, user=Depends(get_current_user)):
