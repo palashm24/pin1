@@ -148,7 +148,7 @@ const s = StyleSheet.create({
     paddingVertical: 14, paddingHorizontal: 18,
     borderRadius: 999,
     borderWidth: 1, borderColor: C.borderStrong,
-    shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2,
+    boxShadow: '0px 1px 4px rgba(0, 0, 0, 0.05)', elevation: 2,
   },
   googleIcon: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#FFFFFF' },
   googleText: { color: C.text, fontWeight: '900', letterSpacing: 1, fontSize: 13 },

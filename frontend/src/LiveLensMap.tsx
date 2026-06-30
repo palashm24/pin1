@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   bountyInner: {
     width: 32, height: 32, borderRadius: 16, backgroundColor: BOUNTY_COLOR,
     alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF',
-    shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 4,
+    boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.20)', elevation: 4,
   },
   bountyBadge: { marginTop: 2, backgroundColor: '#111827', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 },
   bountyBadgeText: { color: '#FBBF24', fontSize: 9, fontWeight: '900', letterSpacing: 0.3 },
@@ -132,13 +132,11 @@ const styles = StyleSheet.create({
   spotInner: {
     width: 30, height: 30, borderRadius: 15, backgroundColor: SPOT_COLOR,
     alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFFFF',
-    shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 5,
+    boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.25)', elevation: 5,
   },
   spotInnerHot: {
     backgroundColor: SPOT_HOT_COLOR,
-    shadowColor: SPOT_HOT_COLOR,
-    shadowOpacity: 0.6,
-    shadowRadius: 10,
+    boxShadow: '0px 0px 10px rgba(239, 68, 68, 0.60)',
   },
   spotBadge: {
     position: 'absolute', top: -6, right: -6,
