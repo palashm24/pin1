@@ -1259,6 +1259,32 @@ async def spot_feed(limit: int = 30, user=Depends(get_optional_user)):
         if len(out) >= limit: break
     return out
 
+# ----- GLOBAL TRENDING SPOT FEED ("Authentic TikTok of the real world") -----
+# MUST be registered before the `/spot/{spot_id}` dynamic route below,
+# otherwise FastAPI captures 'trending' as a spot_id parameter.
+@api_router.get("/spot/trending")
+async def spot_trending(limit: int = 30, user=Depends(get_optional_user)):
+    """Global feed sorted by a 'hotness' score: recent reactions weighted higher
+    than older ones. Powers the 'Worldwide' tab on the bottom sheet — gives
+    even guest users a reason to scroll the app even with zero nearby activity."""
+    cursor = db.spot_posts.find({"removed": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).limit(limit * 4)
+    now = datetime.now(timezone.utc)
+    ranked = []
+    async for p in cursor:
+        if not _spot_active(p): continue
+        reacts = sum(len(p.get("reactions", {}).get(k, [])) for k in (p.get("reactions") or {}))
+        views = int(p.get("view_count") or 0)
+        try:
+            age_h = max(0.5, (now - datetime.fromisoformat(p["created_at"])).total_seconds() / 3600.0)
+        except Exception:
+            age_h = 24.0
+        # Hacker-News-style decay: (reactions*3 + views*0.3) / (age + 2)^1.4
+        score = (reacts * 3.0 + views * 0.3) / ((age_h + 2.0) ** 1.4)
+        score += 1.0 / (age_h + 1.0)  # always include a recency baseline
+        ranked.append((score, p))
+    ranked.sort(key=lambda x: x[0], reverse=True)
+    return [_public_post(p, viewer_id=(user["id"] if user else None)) for _s, p in ranked[:limit]]
+
 @api_router.get("/spot/{spot_id}")
 async def spot_get(spot_id: str, user=Depends(get_optional_user)):
     p = await db.spot_posts.find_one({"id": spot_id}, {"_id": 0})
@@ -1718,6 +1744,114 @@ async def alert_delete(alert_id: str, user=Depends(get_current_user)):
 async def alerts_categories():
     """Categories config — used by the create-alert UI to render category chips."""
     return [{"id": k, **v} for k, v in ALERT_CATEGORIES.items()]
+
+# ============================================================
+# DAILY STREAK (habit loop — zero real cost, just promo credits)
+# ============================================================
+# Users earn promo credits for opening the app daily. Promo credits can be
+# spent on requests but never withdrawn — they are internal currency.
+
+def _streak_award_for(day: int) -> int:
+    """Returns the promo credits a user earns for hitting day `day` of their
+    streak. Big milestones at weekly / monthly markers."""
+    if day <= 0: return 0
+    if day % 30 == 0: return 50   # Monthly mega bonus
+    if day % 7 == 0:  return 10   # Weekly bonus
+    if day >= 4:      return 3    # Day 4+
+    return 2                       # Day 1-3 base reward
+
+def _next_streak_milestone(day: int) -> dict:
+    """Returns info about the next bonus milestone so the UI can build a
+    progress indicator."""
+    next_week = ((day // 7) + 1) * 7
+    next_month = ((day // 30) + 1) * 30
+    target = next_week if next_week < next_month else next_month
+    return {"target_day": target, "reward": 50 if target % 30 == 0 else 10}
+
+@api_router.get("/streak/me")
+async def streak_me(user=Depends(get_current_user)):
+    """View the current streak without claiming today's reward."""
+    today = datetime.now(timezone.utc).date().isoformat()
+    day = int(user.get("streak_days") or 0)
+    last = user.get("last_streak_at") or None
+    claimed_today = (last == today)
+    return {
+        "streak_days": day,
+        "last_streak_at": last,
+        "claimed_today": claimed_today,
+        "today_reward": _streak_award_for(day + (0 if claimed_today else 1)) if not claimed_today else 0,
+        "next_milestone": _next_streak_milestone(day),
+        "total_streak_credits": int(user.get("total_streak_credits") or 0),
+    }
+
+@api_router.post("/streak/checkin")
+async def streak_checkin(user=Depends(get_current_user)):
+    """Claim today's streak reward. Idempotent per UTC day.
+    Returns {streak_days, awarded_credits, is_new_milestone, claimed_today}."""
+    if user.get("guest"):
+        raise HTTPException(403, "Sign up to earn daily streak rewards")
+
+    today = datetime.now(timezone.utc).date()
+    today_iso = today.isoformat()
+    last_iso = user.get("last_streak_at")
+
+    # Already claimed today → idempotent no-op
+    if last_iso == today_iso:
+        day = int(user.get("streak_days") or 0)
+        return {
+            "streak_days": day,
+            "awarded_credits": 0,
+            "claimed_today": True,
+            "is_new_milestone": False,
+            "next_milestone": _next_streak_milestone(day),
+            "message": "Streak already claimed today",
+        }
+
+    # Determine new streak count
+    yesterday_iso = (today - timedelta(days=1)).isoformat()
+    prev_day = int(user.get("streak_days") or 0)
+    if last_iso == yesterday_iso:
+        new_day = prev_day + 1
+    else:
+        # Broken streak — reset to 1
+        new_day = 1
+
+    award = _streak_award_for(new_day)
+    is_milestone = (new_day % 7 == 0) or (new_day % 30 == 0)
+
+    # Apply award atomically
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"streak_days": new_day, "last_streak_at": today_iso},
+         "$inc": {"promo_balance": award, "total_streak_credits": award}},
+    )
+    await db.transactions.insert_one({
+        "id": str(uuid.uuid4()),
+        "user_id": user["id"],
+        "type": "streak_bonus",
+        "amount": award,
+        "balance_type": "promo",
+        "streak_day": new_day,
+        "created_at": now_utc(),
+    })
+
+    return {
+        "streak_days": new_day,
+        "awarded_credits": award,
+        "claimed_today": True,
+        "is_new_milestone": is_milestone,
+        "next_milestone": _next_streak_milestone(new_day),
+        "message": (
+            f"🎉 Day {new_day} milestone! +{award} credits" if is_milestone
+            else f"🔥 {new_day}-day streak · +{award} credits"
+        ),
+    }
+
+# ============================================================
+# GLOBAL TRENDING SPOT FEED ("Authentic TikTok of the real world")
+# ============================================================
+# Note: the actual /spot/trending route is defined earlier in this file,
+# directly after /spot/feed, so it is registered before /spot/{spot_id}.
 
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])

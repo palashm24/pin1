@@ -46,13 +46,13 @@ export default function SpotSheet({
   const load = useCallback(async () => {
     try {
       if (myLat == null || myLng == null) {
-        // Global only
-        const { data } = await api.get(`/spot/feed?limit=30`);
+        // No location → global trending only
+        const { data } = await api.get(`/spot/trending?limit=30`);
         setFeed(data); setLiveNow([]);
       } else {
         const [liveRes, feedRes] = await Promise.all([
           api.get(`/spot/live-now?lat=${myLat}&lng=${myLng}&limit=10`),
-          api.get(`/spot/feed?limit=30`),
+          api.get(`/spot/trending?limit=30`),
         ]);
         setLiveNow(liveRes.data);
         setFeed(feedRes.data);
@@ -128,13 +128,17 @@ export default function SpotSheet({
       {expanded && (
         <>
           <View style={styles.tabsRow}>
-            <TouchableOpacity onPress={() => setTab('nearby')} style={[styles.tab, tab === 'nearby' && styles.tabActive]}>
-              <Text style={[styles.tabText, tab === 'nearby' && styles.tabTextActive]}>NEARBY · LIVE</Text>
+            <TouchableOpacity onPress={() => setTab('nearby')} style={[styles.tab, tab === 'nearby' && styles.tabActive]} testID="spot-tab-nearby">
+              <Text style={[styles.tabText, tab === 'nearby' && styles.tabTextActive]}>📍 NEARBY · LIVE</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => setTab('global')} style={[styles.tab, tab === 'global' && styles.tabActive]}>
-              <Text style={[styles.tabText, tab === 'global' && styles.tabTextActive]}>WORLDWIDE</Text>
+            <TouchableOpacity onPress={() => setTab('global')} style={[styles.tab, tab === 'global' && styles.tabActive]} testID="spot-tab-global">
+              <Text style={[styles.tabText, tab === 'global' && styles.tabTextActive]}>🌍 TRENDING</Text>
             </TouchableOpacity>
           </View>
+
+          {tab === 'global' && (
+            <Text style={styles.tabHint}>Real moments from anywhere on Earth · last 24h</Text>
+          )}
 
           {loading ? (
             <View style={styles.center}><ActivityIndicator color={C.primary} /></View>
@@ -145,13 +149,13 @@ export default function SpotSheet({
             >
               {tab === 'nearby' ? (
                 liveNow.length === 0 ? (
-                  <Empty title="Nothing live nearby" hint="Pull down to refresh or check Worldwide" />
+                  <Empty title="Nothing live nearby" hint="Pull down to refresh, or check Trending to see what's happening worldwide." />
                 ) : liveNow.map(p => (
                   <SpotCard key={p.id} post={p} onChange={onCardChange} onPress={() => onSpotOpen(p.lat, p.lng, p.location_name)} />
                 ))
               ) : (
                 feed.length === 0 ? (
-                  <Empty title="No public posts yet" hint="Be the first to publish from a completed task!" />
+                  <Empty title="The world is quiet — for now" hint="As more people share moments, this feed becomes a live window into the real world. Be one of the first to publish!" />
                 ) : feed.map(p => (
                   <SpotCard key={p.id} post={p} onChange={onCardChange} onPress={() => onSpotOpen(p.lat, p.lng, p.location_name)} />
                 ))
@@ -226,6 +230,7 @@ const styles = StyleSheet.create({
 
   tabsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 4 },
   tab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface },
+  tabHint: { color: C.textMuted, fontSize: 11, fontStyle: 'italic', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 2, letterSpacing: 0.3 },
   tabActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
   tabText: { color: C.textMuted, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
   tabTextActive: { color: C.primary },
