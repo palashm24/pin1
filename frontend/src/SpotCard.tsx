@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Alert, Linking, Platform } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Alert, Linking, Platform, Share } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { C } from './theme';
 import api from './api';
 import { SpotPost, REACTIONS, timeAgo, timeUntilVanish } from './spot';
+
+const SHARE_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
 export default function SpotCard({ post, onChange, onPress }: {
   post: SpotPost;
@@ -58,6 +60,37 @@ export default function SpotCard({ post, onChange, onPress }: {
       default: `https://maps.google.com/?q=${lat},${lng}`,
     });
     Linking.openURL(url!).catch(() => {});
+  };
+
+  const sharePost = async () => {
+    const url = `${SHARE_BASE}/api/spot/${post.id}/share`;
+    const text = post.caption
+      ? `"${post.caption}" — captured on pin1`
+      : 'Caught this on pin1 — a 24-hour location time-capsule.';
+    try {
+      Haptics.selectionAsync().catch(() => {});
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && (navigator as any).share) {
+        await (navigator as any).share({ title: 'pin1', text, url });
+        return;
+      }
+      if (Platform.OS === 'web') {
+        // Fallback: copy to clipboard
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+          await navigator.clipboard.writeText(url);
+          Alert.alert('Link copied', 'Share it anywhere — recipients get a rich preview.');
+        } else {
+          Alert.alert('Share this link', url);
+        }
+        return;
+      }
+      // Native iOS/Android system share sheet
+      await Share.share({ message: `${text}\n${url}`, url, title: 'pin1' });
+    } catch (e: any) {
+      // User cancelled — ignore. Any other error: show alert.
+      if (e?.message && !/dismiss|cancel/i.test(e.message)) {
+        Alert.alert('Could not share', e.message);
+      }
+    }
   };
 
   return (
@@ -147,17 +180,23 @@ export default function SpotCard({ post, onChange, onPress }: {
 
       {/* Bottom actions */}
       <View style={s.actionsRow}>
-        {post.can_remove ? (
-          <TouchableOpacity onPress={remove} style={s.actionBtn}>
-            <Ionicons name="trash-outline" size={13} color={C.danger} />
-            <Text style={[s.actionText, { color: C.danger }]}>Remove</Text>
+        <View style={s.actionsLeft}>
+          {post.can_remove ? (
+            <TouchableOpacity onPress={remove} style={s.actionBtn} testID={`remove-${post.id}`}>
+              <Ionicons name="trash-outline" size={13} color={C.danger} />
+              <Text style={[s.actionText, { color: C.danger }]}>Remove</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity onPress={flag} style={s.actionBtn} testID={`flag-${post.id}`}>
+              <Ionicons name="flag-outline" size={13} color={C.textMuted} />
+              <Text style={s.actionText}>Report</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity onPress={sharePost} style={s.actionBtn} testID={`share-${post.id}`}>
+            <Ionicons name="share-social-outline" size={14} color={C.primary} />
+            <Text style={[s.actionText, { color: C.primary }]}>Share</Text>
           </TouchableOpacity>
-        ) : (
-          <TouchableOpacity onPress={flag} style={s.actionBtn}>
-            <Ionicons name="flag-outline" size={13} color={C.textMuted} />
-            <Text style={s.actionText}>Report</Text>
-          </TouchableOpacity>
-        )}
+        </View>
         {post.reaction_total >= 10 && (
           <View style={s.hotBadge}>
             <Ionicons name="trending-up" size={11} color={C.warning} />
@@ -211,6 +250,7 @@ const s = StyleSheet.create({
   reactCountActive: { color: C.primary },
 
   actionsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingBottom: 14 },
+  actionsLeft: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   actionText: { color: C.textMuted, fontSize: 11, fontWeight: '700' },
   hotBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(245,158,11,0.12)', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(245,158,11,0.4)' },

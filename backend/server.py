@@ -1315,6 +1315,225 @@ async def spot_remove(spot_id: str, user=Depends(get_current_user)):
     await db.spot_posts.update_one({"id": spot_id}, {"$set": {"removed": True, "removed_reason": "source_removed", "removed_at": now_utc()}})
     return {"ok": True}
 
+# ---------- Public share link & OG preview ----------
+def _decode_data_uri(data_uri: str) -> tuple[bytes, str]:
+    """Decode a `data:image/jpeg;base64,...` URI into (bytes, mime). Returns
+    (b"", "application/octet-stream") if it cannot be parsed."""
+    try:
+        header, b64 = data_uri.split(",", 1)
+        mime = "image/jpeg"
+        if header.startswith("data:") and ";" in header:
+            mime = header[5:].split(";", 1)[0] or mime
+        return base64.b64decode(b64), mime
+    except Exception:
+        return b"", "application/octet-stream"
+
+@api_router.get("/spot/{spot_id}/image")
+async def spot_image(spot_id: str):
+    """Returns the spot post's media as raw bytes — used as `og:image` source
+    for link unfurls (WhatsApp, iMessage, Twitter, Slack). No auth required."""
+    from fastapi.responses import Response
+    p = await db.spot_posts.find_one({"id": spot_id}, {"_id": 0, "media_base64": 1, "media_type": 1, "removed": 1, "expires_at": 1})
+    if not p or p.get("removed"):
+        raise HTTPException(404, "Not found")
+    # Respect TTL
+    try:
+        exp = p.get("expires_at")
+        if exp and datetime.fromisoformat(exp) < datetime.now(timezone.utc):
+            raise HTTPException(410, "Expired")
+    except HTTPException:
+        raise
+    except Exception:
+        pass
+    if p.get("media_type") != "photo" or not p.get("media_base64"):
+        # Use the app icon as fallback for non-image posts (e.g. video)
+        raise HTTPException(404, "No preview image")
+    body, mime = _decode_data_uri(p["media_base64"])
+    if not body:
+        raise HTTPException(404, "No preview image")
+    return Response(content=body, media_type=mime, headers={
+        "Cache-Control": "public, max-age=3600",
+    })
+
+def _html_escape(s: str) -> str:
+    return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
+
+@api_router.get("/spot/{spot_id}/share")
+async def spot_share(spot_id: str, request: Request):
+    """HTML share page with OpenGraph + Twitter card meta tags so links to
+    pin1 posts render as rich previews in any messaging app.
+    Also renders a clean fallback page for users opening it in a browser."""
+    from fastapi.responses import HTMLResponse
+    p = await db.spot_posts.find_one({"id": spot_id}, {"_id": 0})
+    if not p or p.get("removed") or not _spot_active(p):
+        # Render a "vanished" page instead of 404 so old links still look intentional.
+        return HTMLResponse(_share_html_vanished(), status_code=200)
+
+    base = os.environ.get("PUBLIC_BASE_URL") or f"{request.url.scheme}://{request.url.netloc}"
+    base = base.rstrip("/")
+    canonical = f"{base}/api/spot/{spot_id}/share"
+    og_image = f"{base}/api/spot/{spot_id}/image"
+
+    caption = (p.get("caption") or "A live moment on pin1").strip()
+    loc = (p.get("location_name") or "").strip()
+    when = timeAgo_iso(p.get("created_at"))
+    expires_in = _expires_in_label(p.get("expires_at"))
+    media_type = p.get("media_type", "photo")
+    total_reacts = sum(len(p.get("reactions", {}).get(k, [])) for k in (p.get("reactions") or {}))
+
+    return HTMLResponse(_share_html(
+        canonical=canonical, og_image=og_image,
+        caption=caption, location_name=loc, time_ago=when,
+        expires_in=expires_in, media_type=media_type, total_reacts=total_reacts,
+    ))
+
+def timeAgo_iso(iso: str | None) -> str:
+    if not iso: return "just now"
+    try:
+        d = datetime.fromisoformat(iso)
+        delta = (datetime.now(timezone.utc) - d).total_seconds()
+        if delta < 60: return "just now"
+        if delta < 3600: return f"{int(delta // 60)}m ago"
+        if delta < 86400: return f"{int(delta // 3600)}h ago"
+        return f"{int(delta // 86400)}d ago"
+    except Exception:
+        return "recently"
+
+def _expires_in_label(iso: str | None) -> str:
+    if not iso: return ""
+    try:
+        d = datetime.fromisoformat(iso)
+        delta = (d - datetime.now(timezone.utc)).total_seconds()
+        if delta <= 0: return "expired"
+        if delta < 3600: return f"vanishes in {int(delta // 60)}m"
+        return f"vanishes in {int(delta // 3600)}h"
+    except Exception:
+        return ""
+
+def _share_html(canonical: str, og_image: str, caption: str, location_name: str,
+                time_ago: str, expires_in: str, media_type: str, total_reacts: int) -> str:
+    title = f"pin1 · {caption[:60]}"
+    desc_parts = []
+    if location_name: desc_parts.append(f"📍 {location_name}")
+    desc_parts.append(f"⏳ {expires_in}" if expires_in else "")
+    if total_reacts: desc_parts.append(f"❤️ {total_reacts} reactions")
+    desc_parts.append(f"Captured {time_ago} · {media_type}")
+    description = " · ".join([d for d in desc_parts if d])
+
+    e = _html_escape
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>{e(title)}</title>
+<meta name="description" content="{e(description)}" />
+
+<!-- Open Graph -->
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="pin1" />
+<meta property="og:title" content="{e(title)}" />
+<meta property="og:description" content="{e(description)}" />
+<meta property="og:image" content="{e(og_image)}" />
+<meta property="og:image:width" content="1080" />
+<meta property="og:image:height" content="1080" />
+<meta property="og:url" content="{e(canonical)}" />
+
+<!-- Twitter -->
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{e(title)}" />
+<meta name="twitter:description" content="{e(description)}" />
+<meta name="twitter:image" content="{e(og_image)}" />
+
+<style>
+  :root {{ color-scheme: light; }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0; min-height: 100dvh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: #F8FAFC; color: #0F172A;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }}
+  .card {{
+    width: 100%; max-width: 520px;
+    background: #FFFFFF; border: 1px solid #E2E8F0;
+    border-radius: 24px; overflow: hidden;
+    box-shadow: 0 12px 40px rgba(15, 23, 42, 0.08);
+  }}
+  .brand {{ display: flex; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid #F1F5F9; }}
+  .brandPin {{
+    width: 26px; height: 26px; border-radius: 13px; background: #16A34A;
+    color: #FFFFFF; font-weight: 900; font-size: 13px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }}
+  .brandName {{ font-weight: 900; letter-spacing: 1px; font-size: 14px; }}
+  .liveTag {{ margin-left: auto; background: #DCFCE7; color: #15803D; font-size: 10px; font-weight: 900; letter-spacing: 1.5px; padding: 4px 8px; border-radius: 999px; }}
+  .media {{ width: 100%; aspect-ratio: 1 / 1; background: #0F172A; display: flex; align-items: center; justify-content: center; }}
+  .media img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
+  .vidPlaceholder {{ color: #FFFFFF; font-weight: 900; letter-spacing: 2px; font-size: 12px; }}
+  .meta {{ padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; }}
+  .caption {{ font-size: 16px; line-height: 1.4; font-style: italic; color: #0F172A; }}
+  .row {{ display: flex; align-items: center; gap: 6px; color: #64748B; font-size: 13px; }}
+  .row b {{ color: #0F172A; font-weight: 600; }}
+  .cta {{
+    margin: 8px 20px 20px;
+    display: flex; align-items: center; justify-content: center;
+    background: #16A34A; color: #FFFFFF; font-weight: 900; letter-spacing: 1px;
+    padding: 14px 18px; border-radius: 999px; text-decoration: none;
+  }}
+  .ttl {{ background: #F1F5F9; color: #475569; font-size: 11px; font-weight: 800; letter-spacing: 1px; padding: 4px 10px; border-radius: 999px; display: inline-block; margin-left: 6px; }}
+  .footer {{ text-align: center; color: #94A3B8; font-size: 11px; letter-spacing: 1px; padding: 12px 20px 18px; }}
+  a.footerLink {{ color: #16A34A; font-weight: 700; text-decoration: none; }}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">
+      <span class="brandPin">1</span>
+      <span class="brandName">pin1</span>
+      <span class="liveTag">{e('LIVE · ' + (expires_in or 'time-capsule'))}</span>
+    </div>
+
+    <div class="media">
+      {'<img src="' + e(og_image) + '" alt="' + e(caption) + '" />' if media_type == 'photo' else '<div class="vidPlaceholder">▶ VIDEO POST</div>'}
+    </div>
+
+    <div class="meta">
+      <div class="caption">{e(caption)}</div>
+      <div class="row">{'📍 <b>' + e(location_name) + '</b>' if location_name else '📍 <b>Somewhere on Earth</b>'}</div>
+      <div class="row">⏳ {e(time_ago)}{('<span class="ttl">' + e(expires_in) + '</span>') if expires_in else ''}</div>
+      {('<div class="row">❤️ <b>' + str(total_reacts) + '</b> reactions</div>') if total_reacts else ''}
+    </div>
+
+    <a class="cta" href="https://location-lens-beta.preview.emergentagent.com">OPEN IN pin1</a>
+    <div class="footer">A 24-hour, location-anchored time capsule. <a class="footerLink" href="https://location-lens-beta.preview.emergentagent.com">pin1.app</a></div>
+  </div>
+</body>
+</html>"""
+
+def _share_html_vanished() -> str:
+    return """<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>pin1 · This moment vanished</title>
+<meta property="og:title" content="pin1 · This moment vanished" />
+<meta property="og:description" content="pin1 posts auto-expire after 24 hours. Open pin1 to capture your own." />
+<style>
+  body { margin: 0; min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: #F8FAFC; color: #0F172A; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .card { width: 100%; max-width: 420px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 24px; padding: 32px 24px; text-align: center; box-shadow: 0 12px 40px rgba(15, 23, 42, 0.06); }
+  h1 { margin: 8px 0; font-size: 22px; letter-spacing: 0.5px; }
+  p { color: #64748B; line-height: 1.5; }
+  a { display: inline-block; background: #16A34A; color: #FFFFFF; font-weight: 900; letter-spacing: 1px; padding: 12px 24px; border-radius: 999px; text-decoration: none; margin-top: 14px; }
+</style></head><body>
+<div class="card">
+  <h1>⏳ This moment vanished</h1>
+  <p>pin1 posts are a 24-hour time capsule. This one already faded back into the ether.</p>
+  <a href="https://location-lens-beta.preview.emergentagent.com">Open pin1</a>
+</div>
+</body></html>"""
+
 @api_router.get("/")
 async def root():
     return {"app": "pin1", "status": "live"}
