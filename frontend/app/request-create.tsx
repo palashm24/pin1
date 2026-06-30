@@ -7,6 +7,7 @@ import api from '../src/api';
 import { useAuth } from '../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatPrice, usePricing } from '../src/pricing';
+import { REQUEST_TEMPLATES } from '../src/requestTemplates';
 
 export default function RequestCreate() {
   const { lat, lng } = useLocalSearchParams<{ lat: string; lng: string }>();
@@ -17,7 +18,21 @@ export default function RequestCreate() {
   const [funding, setFunding] = useState<'auto' | 'promo' | 'cash'>('auto');
   const [busy, setBusy] = useState(false);
   const [fallback, setFallback] = useState<{ rid: string } | null>(null);
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const pricing = usePricing();
+
+  const applyTemplate = (t: typeof REQUEST_TEMPLATES[number]) => {
+    // Tapping the same chip again clears it (toggle behavior).
+    if (activeTemplateId === t.id) {
+      setActiveTemplateId(null);
+      setNote('');
+      return;
+    }
+    setActiveTemplateId(t.id);
+    setNote(t.note);
+    if (t.mediaType) setType(t.mediaType);
+    Keyboard.dismiss();
+  };
 
   const cost = type === 'photo' ? (pricing?.photo_cost ?? 5) : (pricing?.video_cost ?? 10);
   const costLabel = formatPrice(cost, pricing);
@@ -85,7 +100,32 @@ export default function RequestCreate() {
         <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
           <Text style={s.radiusBadge}>📍 100m radius · auto-expand on no-match</Text>
 
-          <Text style={s.label}>MEDIA TYPE</Text>
+          {/* QUICK ASK — preset request templates. One tap prefills the note + media type. */}
+          <Text style={s.label}>QUICK ASK</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.quickRow}
+            keyboardShouldPersistTaps="handled"
+          >
+            {REQUEST_TEMPLATES.map(t => {
+              const active = activeTemplateId === t.id;
+              return (
+                <TouchableOpacity
+                  key={t.id}
+                  testID={`template-${t.id}`}
+                  onPress={() => applyTemplate(t)}
+                  style={[s.quickChip, active && s.quickChipActive]}
+                  activeOpacity={0.7}
+                >
+                  <Text style={s.quickEmoji}>{t.emoji}</Text>
+                  <Text style={[s.quickLabel, active && s.quickLabelActive]}>{t.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          <Text style={[s.label, { marginTop: 22 }]}>MEDIA TYPE</Text>
           <View style={s.row}>
             {(['photo', 'video'] as const).map(t => (
               <TouchableOpacity key={t} testID={`media-type-${t}`} style={[s.typeCard, type === t && s.typeCardActive]} onPress={() => setType(t)}>
@@ -100,7 +140,7 @@ export default function RequestCreate() {
           <TextInput
             testID="request-note-input"
             value={note}
-            onChangeText={setNote}
+            onChangeText={(v) => { setNote(v); if (activeTemplateId) setActiveTemplateId(null); }}
             placeholder="e.g. front entrance of Kedarnath temple"
             placeholderTextColor="#555"
             multiline
@@ -201,6 +241,16 @@ const s = StyleSheet.create({
   input: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.borderStrong, color: C.text, padding: 14, borderRadius: 12, minHeight: 80, textAlignVertical: 'top' },
   chip: { backgroundColor: C.primarySoft, borderWidth: 1, borderColor: C.primary, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
   chipText: { color: C.primary, fontSize: 11, fontWeight: '800' },
+  quickRow: { gap: 8, paddingRight: 16 },
+  quickChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingVertical: 10, paddingHorizontal: 14, borderRadius: 999,
+    backgroundColor: C.surface, borderWidth: 1, borderColor: C.border,
+  },
+  quickChipActive: { backgroundColor: C.primary, borderColor: C.primary },
+  quickEmoji: { fontSize: 16 },
+  quickLabel: { color: C.text, fontSize: 13, fontWeight: '800', letterSpacing: 0.3 },
+  quickLabelActive: { color: '#FFFFFF' },
   summary: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border, marginTop: 16 },
   sumLabel: { color: C.textMuted },
   sumVal: { color: C.text, fontWeight: '900' },
