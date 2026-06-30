@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, Depends, HTTPException, Header
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, Header, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -254,6 +254,11 @@ class TopUpVerifyIn(BaseModel):
     razorpay_payment_id: str
     razorpay_signature: str
     package: Literal['50', '200', '500']
+
+# Stripe top-up (T1/T2 global). Package IDs are tier-aware credit packs.
+class StripeCheckoutIn(BaseModel):
+    package: Literal['small', 'medium', 'large']
+    origin: Optional[str] = None  # e.g. "https://...preview.emergentagent.com" for return urls
 
 
 class BankIn(BaseModel):
@@ -899,6 +904,176 @@ async def withdraw(body: WithdrawIn, user=Depends(get_current_user)):
     await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "withdraw_mock",
         "amount": -body.amount, "balance_type": "cash", "payout_id": payout_id, "created_at": now_utc()})
     return {"ok": True, "payout_id": payout_id, "amount": body.amount, "upi_id": full["upi_id"], "mock": True}
+
+# ============================================================
+# STRIPE TOP-UP (T1/T2 — global users)
+# Uses Stripe Checkout with dynamic price_data (no products in dashboard).
+# Webhook credits cash_balance idempotently on checkout.session.completed.
+# ============================================================
+# Stripe is loaded lazily inside endpoints to avoid hard import at startup.
+
+# Tier-aware credit packs. amount_cents is what Stripe charges in USD cents.
+STRIPE_PACKAGES = {
+    "T1": {
+        "small":  {"credits": 20,  "amount_cents": 1000, "label": "$10"},   # 1cr = $0.50
+        "medium": {"credits": 50,  "amount_cents": 2500, "label": "$25", "tag": "POPULAR"},
+        "large":  {"credits": 100, "amount_cents": 5000, "label": "$50", "tag": "BEST VALUE"},
+    },
+    "T2": {
+        "small":  {"credits": 40,  "amount_cents": 200,  "label": "$2"},   # 1cr = $0.05
+        "medium": {"credits": 100, "amount_cents": 500,  "label": "$5",  "tag": "POPULAR"},
+        "large":  {"credits": 200, "amount_cents": 1000, "label": "$10", "tag": "BEST VALUE"},
+    },
+}
+
+@api_router.get("/wallet/stripe/packages")
+async def stripe_packages(user=Depends(get_current_user)):
+    """Returns the credit packs available for the user's tier (T1 or T2 only)."""
+    tier = (pricing_for(user))["tier"]
+    if tier not in STRIPE_PACKAGES:
+        raise HTTPException(400, "Stripe top-up is only available outside India. Use Razorpay (₹) instead.")
+    packs = []
+    for pid, p in STRIPE_PACKAGES[tier].items():
+        packs.append({"id": pid, "credits": p["credits"], "amount_cents": p["amount_cents"],
+                      "label": p["label"], "tag": p.get("tag")})
+    return {"tier": tier, "currency": "USD", "packages": packs,
+            "publishable_key": os.environ.get("STRIPE_PUBLISHABLE_KEY", "")}
+
+@api_router.post("/wallet/stripe/checkout")
+async def stripe_checkout(body: StripeCheckoutIn, user=Depends(get_current_user)):
+    """Creates a Stripe Checkout Session with dynamic pricing.
+    Returns the hosted checkout URL — frontend opens it in WebBrowser.
+    Webhook will credit the wallet after payment_status='paid'."""
+    tier = (pricing_for(user))["tier"]
+    if tier not in STRIPE_PACKAGES:
+        raise HTTPException(400, "Stripe top-up is not available for your region. Use Razorpay instead.")
+    pack = STRIPE_PACKAGES[tier].get(body.package)
+    if not pack:
+        raise HTTPException(400, "Invalid package")
+
+    secret = os.environ.get("STRIPE_SECRET_KEY")
+    if not secret:
+        raise HTTPException(500, "Stripe not configured")
+
+    # Build return URLs — prefer caller-supplied origin (matches the device origin)
+    base = (body.origin or os.environ.get("PUBLIC_BASE_URL") or "").rstrip("/")
+    if not base:
+        raise HTTPException(500, "PUBLIC_BASE_URL not configured")
+    success_url = f"{base}/payment/success?session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = f"{base}/payment/cancel"
+
+    try:
+        import stripe
+        stripe.api_key = secret
+        session = stripe.checkout.Session.create(
+            mode="payment",
+            payment_method_types=["card"],
+            line_items=[{
+                "price_data": {
+                    "currency": "usd",
+                    "product_data": {
+                        "name": f"pin1 wallet · {pack['credits']} credits",
+                        "description": f"Adds {pack['credits']} credits ({pack['label']}) to your pin1 cash wallet.",
+                    },
+                    "unit_amount": pack["amount_cents"],
+                },
+                "quantity": 1,
+            }],
+            success_url=success_url,
+            cancel_url=cancel_url,
+            client_reference_id=user["id"],
+            metadata={
+                "user_id": user["id"],
+                "tier": tier,
+                "package": body.package,
+                "credits": str(pack["credits"]),
+                "amount_cents": str(pack["amount_cents"]),
+            },
+        )
+    except Exception as e:
+        logging.exception("Stripe checkout creation failed")
+        raise HTTPException(502, f"Stripe checkout failed: {type(e).__name__}: {str(e)[:120]}")
+
+    # Record a pending top-up so we can show it in history before webhook fires
+    await db.stripe_sessions.insert_one({
+        "session_id": session.id, "user_id": user["id"], "tier": tier,
+        "package": body.package, "credits": pack["credits"],
+        "amount_cents": pack["amount_cents"], "status": "pending",
+        "created_at": now_utc(),
+    })
+
+    return {"session_id": session.id, "checkout_url": session.url,
+            "package": body.package, "credits": pack["credits"],
+            "amount_cents": pack["amount_cents"], "label": pack["label"]}
+
+@api_router.get("/wallet/stripe/session/{session_id}")
+async def stripe_session_status(session_id: str, user=Depends(get_current_user)):
+    """Frontend polls this after returning from Stripe to confirm fulfillment.
+    Looks up the local session record updated by the webhook."""
+    rec = await db.stripe_sessions.find_one({"session_id": session_id, "user_id": user["id"]}, {"_id": 0})
+    if not rec:
+        raise HTTPException(404, "Session not found")
+    return rec
+
+@api_router.post("/wallet/stripe/webhook")
+async def stripe_webhook(request: Request):
+    """Stripe → us. Verifies HMAC signature, then credits cash_balance idempotently."""
+    secret = os.environ.get("STRIPE_WEBHOOK_SECRET")
+    if not secret:
+        raise HTTPException(500, "Stripe webhook secret not configured")
+    payload = await request.body()
+    sig = request.headers.get("stripe-signature") or request.headers.get("Stripe-Signature")
+    if not sig:
+        raise HTTPException(400, "Missing stripe-signature header")
+    try:
+        import stripe
+        event = stripe.Webhook.construct_event(payload, sig, secret)
+    except Exception as e:
+        logging.warning(f"Stripe webhook signature verification failed: {e}")
+        raise HTTPException(400, "Invalid signature")
+
+    etype = event.get("type")
+    obj = event.get("data", {}).get("object", {})
+
+    if etype == "checkout.session.completed":
+        if obj.get("payment_status") == "paid":
+            sid = obj.get("id")
+            md = obj.get("metadata") or {}
+            user_id = md.get("user_id") or obj.get("client_reference_id")
+            try:
+                credits = int(md.get("credits") or 0)
+            except Exception:
+                credits = 0
+            amount_cents = obj.get("amount_total") or 0
+            if user_id and credits > 0:
+                # Idempotency: only credit once per session_id
+                already = await db.transactions.find_one({"type": "topup_stripe", "stripe_session_id": sid})
+                if not already:
+                    await db.users.update_one({"id": user_id}, {"$inc": {"cash_balance": credits}})
+                    await db.transactions.insert_one({
+                        "id": str(uuid.uuid4()), "user_id": user_id, "type": "topup_stripe",
+                        "amount": credits, "balance_type": "cash",
+                        "stripe_session_id": sid, "amount_cents": amount_cents,
+                        "currency": (obj.get("currency") or "usd").upper(),
+                        "created_at": now_utc(),
+                    })
+                await db.stripe_sessions.update_one(
+                    {"session_id": sid},
+                    {"$set": {"status": "paid", "paid_at": now_utc(),
+                              "amount_cents": amount_cents, "credits": credits}},
+                    upsert=True,
+                )
+                logging.info(f"Stripe topup OK: user={user_id} credits=+{credits} session={sid}")
+
+    elif etype == "payment_intent.payment_failed":
+        sid = obj.get("id")
+        err = (obj.get("last_payment_error") or {}).get("message") or "payment_failed"
+        logging.warning(f"Stripe payment_intent failed: {sid} – {err}")
+        await db.stripe_sessions.update_one({"payment_intent_id": sid},
+                                            {"$set": {"status": "failed", "error": err}})
+
+    # payment_intent.succeeded is informational for Checkout; we credit via checkout.session.completed.
+    return {"received": True, "type": etype}
 
 @api_router.get("/bounties/nearby")
 async def bounties_nearby(lat: float, lng: float, user=Depends(get_optional_user)):

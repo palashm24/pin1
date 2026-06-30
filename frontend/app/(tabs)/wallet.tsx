@@ -1,27 +1,39 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, TextInput, Modal, Platform } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as WebBrowser from 'expo-web-browser';
 import { C } from '../../src/theme';
 import api from '../../src/api';
 import { useAuth } from '../../src/auth';
+import { usePricing } from '../../src/pricing';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
-const PACKAGES: { id: '50' | '200' | '500'; credits: number; price: string; tag?: string }[] = [
+// ---------- Razorpay (T3 / India) packages — backend-defined ----------
+const RZP_PACKAGES: { id: '50' | '200' | '500'; credits: number; price: string; tag?: string }[] = [
   { id: '50', credits: 50, price: '₹49' },
   { id: '200', credits: 200, price: '₹179', tag: 'POPULAR' },
   { id: '500', credits: 500, price: '₹399', tag: 'BEST VALUE' },
 ];
 
+// ---------- Stripe (T1/T2) packages — backend authoritative ----------
+type StripePack = { id: 'small' | 'medium' | 'large'; credits: number; amount_cents: number; label: string; tag?: string | null };
+
 export default function Wallet() {
-  const { user, refresh } = useAuth();
+  const { refresh } = useAuth();
+  const pricing = usePricing();
+  const tier = pricing?.tier;
+  const useStripe = tier === 'T1' || tier === 'T2';
+  const useRazorpay = tier === 'T3' || !tier; // default to Razorpay flow while pricing loads
+
   const [bal, setBal] = useState<any>({ promo_balance: 0, cash_balance: 0, upi_id: null });
   const [txns, setTxns] = useState<any[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [wdModal, setWdModal] = useState(false);
   const [upiInput, setUpiInput] = useState('');
   const [wdAmount, setWdAmount] = useState('');
+  const [stripePacks, setStripePacks] = useState<StripePack[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -33,7 +45,15 @@ export default function Wallet() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  // Load Razorpay Checkout JS on web once
+  // Load stripe pricing when user is T1/T2
+  useEffect(() => {
+    if (!useStripe) return;
+    let alive = true;
+    api.get('/wallet/stripe/packages').then(r => { if (alive) setStripePacks(r.data.packages || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, [useStripe]);
+
+  // ---------- Razorpay flow (India) ----------
   const loadRazorpayScript = (): Promise<boolean> => new Promise(resolve => {
     if (Platform.OS !== 'web') return resolve(false);
     if (typeof document === 'undefined') return resolve(false);
@@ -45,35 +65,23 @@ export default function Wallet() {
     document.body.appendChild(s);
   });
 
-  const buy = async (pkg: '50' | '200' | '500') => {
+  const buyRzp = async (pkg: '50' | '200' | '500') => {
     setBusy(pkg);
     try {
-      // 1) Ask backend to create a Razorpay order
       const { data: order } = await api.post('/wallet/topup', { package: pkg });
-
       if (Platform.OS === 'web') {
         const ok = await loadRazorpayScript();
-        if (!ok) {
-          Alert.alert('Razorpay unavailable', 'Could not load checkout. Check your internet connection.');
-          setBusy(null); return;
-        }
+        if (!ok) { Alert.alert('Razorpay unavailable', 'Could not load checkout. Check your internet connection.'); setBusy(null); return; }
         const RazorpayCtor = (window as any).Razorpay;
         const opts: any = {
-          key: order.key_id,
-          amount: order.amount,
-          currency: order.currency,
-          order_id: order.order_id,
-          name: order.name,
-          description: order.description,
-          prefill: order.prefill,
-          theme: { color: C.primary },
+          key: order.key_id, amount: order.amount, currency: order.currency,
+          order_id: order.order_id, name: order.name, description: order.description,
+          prefill: order.prefill, theme: { color: C.primary },
           handler: async (resp: any) => {
             try {
               const { data: ver } = await api.post('/wallet/topup/verify', {
-                razorpay_order_id: resp.razorpay_order_id,
-                razorpay_payment_id: resp.razorpay_payment_id,
-                razorpay_signature: resp.razorpay_signature,
-                package: pkg,
+                razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id,
+                razorpay_signature: resp.razorpay_signature, package: pkg,
               });
               Alert.alert('Payment successful', `+₹${pkg} added. New balance ₹${ver.cash_balance}`);
               await load();
@@ -84,29 +92,46 @@ export default function Wallet() {
           modal: { ondismiss: () => setBusy(null) },
         };
         const rzp = new RazorpayCtor(opts);
-        rzp.on('payment.failed', (resp: any) => {
-          Alert.alert('Payment failed', resp?.error?.description || 'Try again');
-          setBusy(null);
-        });
+        rzp.on('payment.failed', (resp: any) => { Alert.alert('Payment failed', resp?.error?.description || 'Try again'); setBusy(null); });
         rzp.open();
         return;
       }
-
-      // Native (Expo Go) — instruct user to use web for now.
-      // Production native build will use react-native-razorpay; documented in
-      // PRE_LAUNCH_CHECKLIST. Avoiding the native package here keeps Expo Go working.
-      Alert.alert(
-        'Use a browser to pay',
-        'In-app payments require the production build. For now, open pin1 in your phone\'s browser to top up.',
-      );
+      Alert.alert('Use a browser to pay', "In-app payments require the production build. For now, open pin1 in your phone's browser to top up.");
     } catch (e: any) {
       Alert.alert('Top-up failed', e?.response?.data?.detail || 'Try again');
     } finally {
-      // setBusy(null) is handled inside checkout flows when needed
       setTimeout(() => setBusy(null), 0);
     }
   };
 
+  // ---------- Stripe flow (Global T1/T2) ----------
+  const buyStripe = async (pkg: 'small' | 'medium' | 'large') => {
+    setBusy(pkg);
+    try {
+      // origin lets backend build accurate return URLs that come back to THIS device's preview origin
+      const origin = typeof window !== 'undefined' && window.location ? window.location.origin : undefined;
+      const { data } = await api.post('/wallet/stripe/checkout', { package: pkg, origin });
+      const url: string = data.checkout_url;
+      if (!url) throw new Error('No checkout URL returned');
+
+      if (Platform.OS === 'web') {
+        // Same-tab redirect — Stripe will redirect back to /payment/success
+        window.location.href = url;
+        return;
+      }
+      // Native: open in in-app browser. When user returns we poll status.
+      const result = await WebBrowser.openAuthSessionAsync(url, undefined);
+      // After dismissal, route to success screen to confirm via backend polling
+      router.push({ pathname: '/payment/success', params: { session_id: data.session_id } });
+      void result; // suppress unused
+    } catch (e: any) {
+      Alert.alert('Top-up failed', e?.response?.data?.detail || e?.message || 'Try again');
+    } finally {
+      setTimeout(() => setBusy(null), 0);
+    }
+  };
+
+  // ---------- Withdraw (India / Razorpay UPI — MOCKED) ----------
   const saveUpi = async () => {
     if (upiInput.trim().length < 3) { Alert.alert('Invalid UPI'); return; }
     try {
@@ -132,6 +157,9 @@ export default function Wallet() {
     }
   };
 
+  const sym = pricing?.symbol || '₹';
+  const cashLabel = `${sym}${bal.cash_balance}`;
+
   return (
     <SafeAreaView style={s.container} edges={['top']}>
       <FlatList
@@ -148,7 +176,7 @@ export default function Wallet() {
               </View>
               <View style={[s.balCard, { backgroundColor: C.secondary }]}>
                 <View style={s.balHeader}><Ionicons name="cash" size={14} color="#FFFFFF" /><Text style={s.balLabel}>CASH</Text></View>
-                <Text style={s.balValue} testID="cash-balance">₹{bal.cash_balance}</Text>
+                <Text style={s.balValue} testID="cash-balance">{cashLabel}</Text>
                 <Text style={s.balSub}>withdrawable</Text>
               </View>
             </Animated.View>
@@ -158,41 +186,76 @@ export default function Wallet() {
               <Text style={s.infoText}>Promo earnings can be re-spent on requests but cannot be withdrawn. Only cash payouts can be sent to your bank.</Text>
             </View>
 
-            {/* TOP UP */}
-            <Animated.Text entering={FadeInUp.delay(120).duration(500)} style={s.section}>ADD CASH (TOP UP)</Animated.Text>
-            <Animated.View entering={FadeInUp.delay(160).duration(500)} style={s.pkgs}>
-              {PACKAGES.map(p => (
-                <TouchableOpacity key={p.id} testID={`topup-package-${p.id}`} style={s.pkg} onPress={() => buy(p.id)} disabled={busy !== null}>
-                  {p.tag && <Text style={s.pkgTag}>{p.tag}</Text>}
-                  <Text style={s.pkgCredits}>₹{p.credits}</Text>
-                  <Text style={s.pkgCreditsLabel}>cash</Text>
-                  <Text style={s.pkgPrice}>{busy === p.id ? '...' : p.price}</Text>
-                </TouchableOpacity>
-              ))}
-            </Animated.View>
-            <Text style={{ color: C.textMuted, fontSize: 10, letterSpacing: 1, marginTop: 6, paddingHorizontal: 4 }}>
-              * Razorpay integration is MOCKED. Real money goes to Cash wallet only.
-            </Text>
+            {/* TOP UP — Razorpay (T3 / India) */}
+            {useRazorpay && (
+              <>
+                <Animated.Text entering={FadeInUp.delay(120).duration(500)} style={s.section}>ADD CASH (TOP UP)</Animated.Text>
+                <Animated.View entering={FadeInUp.delay(160).duration(500)} style={s.pkgs}>
+                  {RZP_PACKAGES.map(p => (
+                    <TouchableOpacity key={p.id} testID={`topup-package-${p.id}`} style={s.pkg} onPress={() => buyRzp(p.id)} disabled={busy !== null}>
+                      {p.tag && <Text style={s.pkgTag}>{p.tag}</Text>}
+                      <Text style={s.pkgCredits}>₹{p.credits}</Text>
+                      <Text style={s.pkgCreditsLabel}>cash</Text>
+                      <Text style={s.pkgPrice}>{busy === p.id ? '...' : p.price}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </Animated.View>
+                <Text style={s.smallNote}>Powered by Razorpay · UPI · Cards · Net banking</Text>
+              </>
+            )}
 
-            {/* WITHDRAW */}
-            <Text style={s.section}>WITHDRAW CASH</Text>
-            <View style={s.wdCard}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Ionicons name="card" size={20} color={C.primary} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.wdTitle}>UPI ID</Text>
-                  <Text style={s.wdSub}>{bal.upi_id || 'Not set'}</Text>
+            {/* TOP UP — Stripe (T1/T2 global) */}
+            {useStripe && stripePacks.length > 0 && (
+              <>
+                <Animated.Text entering={FadeInUp.delay(120).duration(500)} style={s.section}>ADD CASH (TOP UP)</Animated.Text>
+                <Animated.View entering={FadeInUp.delay(160).duration(500)} style={s.pkgs}>
+                  {stripePacks.map(p => (
+                    <TouchableOpacity key={p.id} testID={`stripe-topup-${p.id}`} style={s.pkg} onPress={() => buyStripe(p.id)} disabled={busy !== null}>
+                      {p.tag && <Text style={s.pkgTag}>{p.tag}</Text>}
+                      <Text style={s.pkgCredits}>{p.credits}</Text>
+                      <Text style={s.pkgCreditsLabel}>credits</Text>
+                      <Text style={s.pkgPrice}>{busy === p.id ? '...' : p.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </Animated.View>
+                <Text style={s.smallNote}>Powered by Stripe · Cards · Apple Pay · Google Pay</Text>
+              </>
+            )}
+
+            {/* WITHDRAW — India only for now */}
+            {useRazorpay && (
+              <>
+                <Text style={s.section}>WITHDRAW CASH</Text>
+                <View style={s.wdCard}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Ionicons name="card" size={20} color={C.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.wdTitle}>UPI ID</Text>
+                      <Text style={s.wdSub}>{bal.upi_id || 'Not set'}</Text>
+                    </View>
+                  </View>
+                  <TextInput value={upiInput} onChangeText={setUpiInput} placeholder="yourname@upi" placeholderTextColor={C.textDim} style={s.wdInput} autoCapitalize="none" />
+                  <TouchableOpacity style={s.wdSave} onPress={saveUpi}>
+                    <Text style={s.wdSaveText}>SAVE UPI</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity testID="open-withdraw" style={[s.btnPrimary, !bal.upi_id && { opacity: 0.5 }]} onPress={() => setWdModal(true)} disabled={!bal.upi_id || bal.cash_balance < 50}>
+                    <Ionicons name="arrow-down-circle" size={18} color="#FFFFFF" />
+                    <Text style={s.btnText}>WITHDRAW (MIN ₹50)</Text>
+                  </TouchableOpacity>
                 </View>
-              </View>
-              <TextInput value={upiInput} onChangeText={setUpiInput} placeholder="yourname@upi" placeholderTextColor={C.textDim} style={s.wdInput} autoCapitalize="none" />
-              <TouchableOpacity style={s.wdSave} onPress={saveUpi}>
-                <Text style={s.wdSaveText}>SAVE UPI</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="open-withdraw" style={[s.btnPrimary, !bal.upi_id && { opacity: 0.5 }]} onPress={() => setWdModal(true)} disabled={!bal.upi_id || bal.cash_balance < 50}>
-                <Ionicons name="arrow-down-circle" size={18} color="#FFFFFF" />
-                <Text style={s.btnText}>WITHDRAW (MIN ₹50)</Text>
-              </TouchableOpacity>
-            </View>
+              </>
+            )}
+
+            {useStripe && (
+              <>
+                <Text style={s.section}>WITHDRAW CASH</Text>
+                <View style={s.wdCard}>
+                  <Text style={{ color: C.textMuted, fontSize: 12, lineHeight: 18 }}>
+                    Withdrawals for {pricing?.country_code} are coming soon. Your cash credits remain spendable inside pin1.
+                  </Text>
+                </View>
+              </>
+            )}
 
             <Text style={s.section}>HISTORY</Text>
           </View>
@@ -254,6 +317,7 @@ const s = StyleSheet.create({
   pkgCredits: { color: C.text, fontSize: 26, fontWeight: '900' },
   pkgCreditsLabel: { color: C.textMuted, fontSize: 10, letterSpacing: 1 },
   pkgPrice: { color: C.primary, fontSize: 16, fontWeight: '800', marginTop: 8 },
+  smallNote: { color: C.textMuted, fontSize: 10, letterSpacing: 1, marginTop: 6, paddingHorizontal: 4 },
   wdCard: { padding: 14, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, gap: 10 },
   wdTitle: { color: C.text, fontWeight: '800', fontSize: 13 },
   wdSub: { color: C.textMuted, fontSize: 12 },

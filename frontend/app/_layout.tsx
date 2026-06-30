@@ -55,6 +55,7 @@ export default function RootLayout() {
           <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="task/[id]" options={{ presentation: 'card' }} />
           <Stack.Screen name="profile" />
+          <Stack.Screen name="payment" />
         </Stack>
       </AuthProvider>
     </SafeAreaProvider>
