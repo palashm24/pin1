@@ -11,6 +11,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { triggerLocalBountyAlert } from '../../src/push';
 import SpotSheet from '../../src/SpotSheet';
 import type { SpotCluster } from '../../src/spot';
+import AlertSheet from '../../src/AlertSheet';
+import type { CommunityAlert } from '../../src/alerts';
 
 // Haversine distance in meters (small-scale approximation accurate enough <10km).
 function distM(aLat: number, aLng: number, bLat: number, bLng: number) {
@@ -34,6 +36,8 @@ export default function MapScreen() {
   const [permGranted, setPermGranted] = useState(false);
   const [bounties, setBounties] = useState<Bounty[]>([]);
   const [spots, setSpots] = useState<SpotCluster[]>([]);
+  const [alerts, setAlerts] = useState<CommunityAlert[]>([]);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [mapHeight, setMapHeight] = useState(0);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceResult[]>([]);
@@ -113,12 +117,14 @@ export default function MapScreen() {
     const loadNearby = async () => {
       if (!pin) return;
       try {
-        const [bRes, sRes] = await Promise.all([
+        const [bRes, sRes, aRes] = await Promise.all([
           api.get(`/bounties/nearby?lat=${pin.lat}&lng=${pin.lng}`),
           api.get(`/spot/nearby?lat=${pin.lat}&lng=${pin.lng}`),
+          api.get(`/alerts/nearby?lat=${pin.lat}&lng=${pin.lng}`),
         ]);
         setBounties(bRes.data);
         setSpots(sRes.data);
+        setAlerts(aRes.data);
       } catch {}
     };
     loadNearby();
@@ -149,9 +155,24 @@ export default function MapScreen() {
           <Text style={s.label}>{isGuest ? 'GUEST · BROWSING' : 'RADAR · ACTIVE'}</Text>
           <Text style={s.username} testID="map-username">{user?.username || 'guest'}</Text>
         </View>
-        <View style={s.credits} testID="map-credits-pill">
-          <Ionicons name="flash" size={14} color={C.primary} />
-          <Text style={s.creditsText}>{(user as any)?.promo_balance ?? 0}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <TouchableOpacity
+            testID="open-alerts"
+            onPress={() => setAlertsOpen(true)}
+            style={s.alertsPill}
+          >
+            <Ionicons name="megaphone" size={14} color={C.primary} />
+            <Text style={s.alertsPillText}>ALERTS</Text>
+            {alerts.length > 0 && (
+              <View style={s.alertsBadge}>
+                <Text style={s.alertsBadgeText}>{alerts.length}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          <View style={s.credits} testID="map-credits-pill">
+            <Ionicons name="flash" size={14} color={C.primary} />
+            <Text style={s.creditsText}>{(user as any)?.promo_balance ?? 0}</Text>
+          </View>
         </View>
       </View>
 
@@ -162,10 +183,12 @@ export default function MapScreen() {
           pin={pin}
           bounties={bounties}
           spots={spots}
+          alerts={alerts}
           onRegionChange={setRegion}
           onPress={(lat, lng) => setPin({ lat, lng })}
           onBountyPress={(b) => router.push(`/task/${b.id}`)}
           onSpotPress={(c) => router.push({ pathname: '/spot/cluster', params: { lat: String(c.anchor_lat), lng: String(c.anchor_lng), label: c.location_name || '' } })}
+          onAlertPress={() => setAlertsOpen(true)}
           showsUser={permGranted}
         />
 
@@ -175,6 +198,15 @@ export default function MapScreen() {
           myLat={pin?.lat ?? null}
           myLng={pin?.lng ?? null}
           onSpotOpen={(lat, lng, label) => router.push({ pathname: '/spot/cluster', params: { lat: String(lat), lng: String(lng), label: label || '' } })}
+        />
+
+        {/* Community alerts sheet — opens via the ALERTS pill in header */}
+        <AlertSheet
+          visible={alertsOpen}
+          onClose={() => setAlertsOpen(false)}
+          lat={pin?.lat ?? null}
+          lng={pin?.lng ?? null}
+          onAlertsLoaded={setAlerts}
         />
       </View>
 
@@ -230,6 +262,10 @@ const s = StyleSheet.create({
   username: { color: C.text, fontSize: 18, fontWeight: '900', marginTop: 2 },
   credits: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, gap: 6 },
   creditsText: { color: C.primary, fontWeight: '900', letterSpacing: 0.5 },
+  alertsPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, gap: 5 },
+  alertsPillText: { color: C.primary, fontWeight: '900', letterSpacing: 1, fontSize: 11 },
+  alertsBadge: { backgroundColor: C.primary, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', marginLeft: 2 },
+  alertsBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
   map: { flex: 1 },
   searchBar: { position: 'absolute', top: 72, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.08)', elevation: 4, borderWidth: 1, borderColor: C.border },
   searchInput: { flex: 1, color: C.text, fontSize: 14 },

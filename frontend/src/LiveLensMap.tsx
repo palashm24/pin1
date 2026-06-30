@@ -4,6 +4,8 @@ import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from './theme';
 import { SpotCluster } from './spot';
+import type { CommunityAlert } from './alerts';
+import { CATEGORY_COLORS } from './alerts';
 
 export type Bounty = { id: string; lat: number; lng: number; media_type: string; reward: number; note: string };
 
@@ -12,10 +14,12 @@ export type LiveLensMapProps = {
   pin: { lat: number; lng: number } | null;
   bounties?: Bounty[];
   spots?: SpotCluster[];
+  alerts?: CommunityAlert[];
   onRegionChange: (r: any) => void;
   onPress: (lat: number, lng: number) => void;
   onBountyPress?: (b: Bounty) => void;
   onSpotPress?: (c: SpotCluster) => void;
+  onAlertPress?: (a: CommunityAlert) => void;
   showsUser: boolean;
   style?: any;
 };
@@ -24,7 +28,11 @@ const BOUNTY_COLOR = '#F59E0B';
 const SPOT_COLOR = '#16A34A';
 const SPOT_HOT_COLOR = '#DC2626';
 
-export default function LiveLensMap({ region, pin, bounties = [], spots = [], onRegionChange, onPress, onBountyPress, onSpotPress, showsUser, style }: LiveLensMapProps) {
+const CATEGORY_EMOJI: Record<string, string> = {
+  hazard: '⚠️', traffic: '🚧', weather: '🌧️', sale: '🏷️', event: '🎉', info: 'ℹ️',
+};
+
+export default function LiveLensMap({ region, pin, bounties = [], spots = [], alerts = [], onRegionChange, onPress, onBountyPress, onSpotPress, onAlertPress, showsUser, style }: LiveLensMapProps) {
   return (
     <MapView
       style={style}
@@ -114,6 +122,26 @@ export default function LiveLensMap({ region, pin, bounties = [], spots = [], on
           </Marker>
         </React.Fragment>
       ))}
+
+      {/* Community alert pins — small colored emoji bubbles */}
+      {alerts.map(a => {
+        const color = CATEGORY_COLORS[a.category] || '#64748B';
+        return (
+          <Marker
+            key={`a-${a.id}`}
+            coordinate={{ latitude: a.lat, longitude: a.lng }}
+            title={`${CATEGORY_EMOJI[a.category] || 'ℹ️'} ${a.category.toUpperCase()}`}
+            description={a.text.length > 80 ? a.text.slice(0, 78) + '…' : a.text}
+            testID={`alert-marker-${a.id}`}
+            onPress={() => onAlertPress?.(a)}
+            anchor={{ x: 0.5, y: 0.5 }}
+          >
+            <View style={[styles.alertMarker, { backgroundColor: color }]}>
+              <Text style={styles.alertEmoji}>{CATEGORY_EMOJI[a.category] || 'ℹ️'}</Text>
+            </View>
+          </Marker>
+        );
+      })}
     </MapView>
   );
 }
@@ -152,4 +180,11 @@ const styles = StyleSheet.create({
     width: 12, height: 12, borderRadius: 6,
     backgroundColor: SPOT_HOT_COLOR, borderWidth: 2, borderColor: '#FFFFFF',
   },
+  alertMarker: {
+    width: 30, height: 30, borderRadius: 15,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: '#FFFFFF',
+    boxShadow: '0px 2px 4px rgba(0, 0, 0, 0.25)', elevation: 4,
+  },
+  alertEmoji: { fontSize: 14, lineHeight: 16 },
 });

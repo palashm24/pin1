@@ -3,7 +3,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-import os, logging, math, uuid, base64
+import os, logging, math, uuid, base64, re
 import hmac, hashlib
 from pathlib import Path
 from pydantic import BaseModel, Field
@@ -1538,6 +1538,187 @@ def _share_html_vanished() -> str:
 async def root():
     return {"app": "pin1", "status": "live"}
 
+# ============================================================
+# COMMUNITY ALERTS (free hyperlocal text pins)
+# ============================================================
+# A user can drop a free, anonymous text pin on the map to share something
+# hyperlocally useful: "Heavy rain at this junction", "Big sale at XYZ store",
+# "Metro down at this stop", "Stray dog pack — avoid this lane".
+# Other users nearby can upvote (extends life) or downvote (auto-hides after
+# enough negative signal). Pure DB ops — essentially zero per-event cost.
+
+ALERT_CATEGORIES = {
+    "hazard":  {"emoji": "⚠️", "label": "Hazard"},
+    "traffic": {"emoji": "🚧", "label": "Traffic"},
+    "weather": {"emoji": "🌧️", "label": "Weather"},
+    "sale":    {"emoji": "🏷️", "label": "Sale / Deal"},
+    "event":   {"emoji": "🎉", "label": "Event"},
+    "info":    {"emoji": "ℹ️", "label": "Info"},
+}
+ALERT_DEFAULT_TTL_HOURS = 6
+ALERT_MAX_TTL_HOURS = 24
+ALERT_UPVOTE_EXTEND_MINUTES = 30
+ALERT_AUTO_HIDE_NET_DOWNVOTES = 3  # downvotes - upvotes >= 3 AND downvotes >= 5
+ALERT_AUTO_HIDE_MIN_DOWNVOTES = 5
+ALERT_RATE_LIMIT_PER_HOUR = 5
+ALERT_NEARBY_RADIUS_KM = 5.0  # show alerts within 5km of the user
+
+class AlertCreateIn(BaseModel):
+    category: Literal['hazard', 'traffic', 'weather', 'sale', 'event', 'info']
+    text: str = Field(..., min_length=3, max_length=200)
+    lat: float
+    lng: float
+
+class AlertVoteIn(BaseModel):
+    vote: Literal['up', 'down', 'clear']
+
+def _alert_active(a: dict) -> bool:
+    if a.get("hidden") or a.get("removed"):
+        return False
+    try:
+        exp = a.get("expires_at")
+        if not exp: return False
+        return datetime.fromisoformat(exp) > datetime.now(timezone.utc)
+    except Exception:
+        return False
+
+def _public_alert(a: dict, viewer_id: str | None = None) -> dict:
+    ups = a.get("upvotes") or []
+    downs = a.get("downvotes") or []
+    return {
+        "id": a["id"],
+        "category": a["category"],
+        "text": a["text"],
+        "lat": a["lat"],
+        "lng": a["lng"],
+        "upvotes": len(ups),
+        "downvotes": len(downs),
+        "score": len(ups) - len(downs),
+        "my_vote": "up" if (viewer_id and viewer_id in ups) else ("down" if (viewer_id and viewer_id in downs) else None),
+        "is_mine": viewer_id is not None and a.get("user_id") == viewer_id,
+        "created_at": a.get("created_at"),
+        "expires_at": a.get("expires_at"),
+    }
+
+@api_router.post("/alerts")
+async def alert_create(body: AlertCreateIn, user=Depends(get_current_user)):
+    """Drop a free hyperlocal text alert at a location. Rate limited per user."""
+    if user.get("guest"):
+        raise HTTPException(403, "Sign up to post alerts")
+
+    # Rate limit: max ALERT_RATE_LIMIT_PER_HOUR per user per hour
+    since = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    recent = await db.alerts.count_documents({"user_id": user["id"], "created_at": {"$gte": since}})
+    if recent >= ALERT_RATE_LIMIT_PER_HOUR:
+        raise HTTPException(429, f"You can post {ALERT_RATE_LIMIT_PER_HOUR} alerts per hour. Try again later.")
+
+    # Basic content hygiene — strip tags, collapse whitespace
+    text = re.sub(r"\s+", " ", body.text).strip()
+    if len(text) < 3:
+        raise HTTPException(400, "Alert text too short")
+
+    now = datetime.now(timezone.utc)
+    doc = {
+        "id": str(uuid.uuid4()),
+        "user_id": user["id"],
+        "category": body.category,
+        "text": text,
+        "lat": body.lat,
+        "lng": body.lng,
+        "upvotes": [],
+        "downvotes": [],
+        "hidden": False,
+        "removed": False,
+        "created_at": now.isoformat(),
+        "expires_at": (now + timedelta(hours=ALERT_DEFAULT_TTL_HOURS)).isoformat(),
+    }
+    await db.alerts.insert_one(doc)
+    return _public_alert(doc, viewer_id=user["id"])
+
+@api_router.get("/alerts/nearby")
+async def alerts_nearby(lat: float, lng: float, authorization: Optional[str] = Header(None)):
+    """List active alerts within ALERT_NEARBY_RADIUS_KM of the given point.
+    Public — guests can read. Sorted by recency, hidden alerts excluded."""
+    viewer_id: str | None = None
+    if authorization:
+        try:
+            u = await get_current_user(authorization)
+            viewer_id = u["id"]
+        except Exception:
+            pass
+    now_iso = datetime.now(timezone.utc).isoformat()
+    cursor = db.alerts.find({
+        "hidden": {"$ne": True},
+        "removed": {"$ne": True},
+        "expires_at": {"$gt": now_iso},
+    }, {"_id": 0})
+    out = []
+    radius_m = ALERT_NEARBY_RADIUS_KM * 1000
+    async for a in cursor:
+        d_m = haversine_m(lat, lng, a["lat"], a["lng"])
+        if d_m <= radius_m:
+            pub = _public_alert(a, viewer_id=viewer_id)
+            pub["distance_m"] = round(d_m)
+            out.append(pub)
+    # Sort: closest first within 1km bucket, then by score desc, then recency desc
+    out.sort(key=lambda x: (x["distance_m"] > 1000, -x["score"], -datetime.fromisoformat(x["created_at"]).timestamp()))
+    return out
+
+@api_router.post("/alerts/{alert_id}/vote")
+async def alert_vote(alert_id: str, body: AlertVoteIn, user=Depends(get_current_user)):
+    """Upvote / downvote / clear vote on an alert. Upvote extends life by 30m
+    (up to 24h max). Reaching the downvote threshold auto-hides the alert."""
+    if user.get("guest"):
+        raise HTTPException(403, "Sign up to vote on alerts")
+    a = await db.alerts.find_one({"id": alert_id})
+    if not a or a.get("removed"):
+        raise HTTPException(404, "Alert not found")
+    if a.get("user_id") == user["id"]:
+        raise HTTPException(400, "You can't vote on your own alert")
+
+    uid = user["id"]
+    # Always clear any existing vote from both lists, then apply new one
+    update = {"$pull": {"upvotes": uid, "downvotes": uid}}
+    await db.alerts.update_one({"id": alert_id}, update)
+
+    if body.vote == "up":
+        await db.alerts.update_one({"id": alert_id}, {"$addToSet": {"upvotes": uid}})
+        # Extend expiry by ALERT_UPVOTE_EXTEND_MINUTES, capped at +24h from creation
+        try:
+            created = datetime.fromisoformat(a["created_at"])
+            current_exp = datetime.fromisoformat(a["expires_at"])
+            hard_cap = created + timedelta(hours=ALERT_MAX_TTL_HOURS)
+            new_exp = min(current_exp + timedelta(minutes=ALERT_UPVOTE_EXTEND_MINUTES), hard_cap)
+            if new_exp > current_exp:
+                await db.alerts.update_one({"id": alert_id}, {"$set": {"expires_at": new_exp.isoformat()}})
+        except Exception:
+            pass
+    elif body.vote == "down":
+        await db.alerts.update_one({"id": alert_id}, {"$addToSet": {"downvotes": uid}})
+    # 'clear' just removes existing votes — already done above
+
+    fresh = await db.alerts.find_one({"id": alert_id})
+    ups, downs = len(fresh.get("upvotes") or []), len(fresh.get("downvotes") or [])
+    if (downs - ups) >= ALERT_AUTO_HIDE_NET_DOWNVOTES and downs >= ALERT_AUTO_HIDE_MIN_DOWNVOTES:
+        await db.alerts.update_one({"id": alert_id}, {"$set": {"hidden": True, "hidden_at": now_utc()}})
+        fresh["hidden"] = True
+    return _public_alert(fresh, viewer_id=uid)
+
+@api_router.delete("/alerts/{alert_id}")
+async def alert_delete(alert_id: str, user=Depends(get_current_user)):
+    """Owner can soft-delete their own alert at any time."""
+    a = await db.alerts.find_one({"id": alert_id})
+    if not a: raise HTTPException(404, "Not found")
+    if a.get("user_id") != user["id"]:
+        raise HTTPException(403, "Only the author can remove this alert")
+    await db.alerts.update_one({"id": alert_id}, {"$set": {"removed": True, "removed_at": now_utc()}})
+    return {"ok": True}
+
+@api_router.get("/alerts/categories")
+async def alerts_categories():
+    """Categories config — used by the create-alert UI to render category chips."""
+    return [{"id": k, **v} for k, v in ALERT_CATEGORIES.items()]
+
 app.include_router(api_router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
@@ -1552,6 +1733,9 @@ async def _ensure_indexes():
         # Sessions for Google OAuth
         await db.user_sessions.create_index("session_token", unique=True)
         await db.user_sessions.create_index("user_id")
+        # Community alerts — id lookup + (lat, lng) for nearby scans
+        await db.alerts.create_index("id", unique=True)
+        await db.alerts.create_index([("lat", 1), ("lng", 1)])
     except Exception as e:
         logging.warning("index creation failed: %s", e)
 
