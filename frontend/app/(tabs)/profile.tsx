@@ -1,5 +1,5 @@
-import { useCallback } from 'react';
-import { View, Text, Switch, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { View, Text, Switch, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
@@ -8,8 +8,6 @@ import { useAuth } from '../../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { BadgeCardAuto, BadgeChip, fetchMyBadge, type BadgeData } from '../../src/Badge';
-import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
 import {
   isBackgroundGeofencingSupported,
   requestBackgroundLocation,
@@ -38,6 +36,7 @@ export default function Profile() {
   const { user, refresh, signOut } = useAuth();
   const router = useRouter();
   const [badge, setBadge] = useState<BadgeData | null>(null);
+  const [bgAlerts, setBgAlerts] = useState<'granted' | 'denied' | 'unsupported'>('denied');
 
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
@@ -46,9 +45,36 @@ export default function Profile() {
     fetchMyBadge().then(setBadge).catch(() => {});
   }, [user?.id]);
 
+  // Check current background-location grant status on mount
+  useEffect(() => {
+    getBackgroundLocationStatus().then(setBgAlerts).catch(() => {});
+  }, []);
+
   const toggle = async (v: boolean) => {
     await api.post('/user/availability', { available: v });
     refresh();
+  };
+
+  const toggleBgAlerts = async (next: boolean) => {
+    if (!isBackgroundGeofencingSupported()) {
+      Alert.alert('Not supported on web', 'Background bounty alerts only work on the iOS / Android build of pin1.');
+      return;
+    }
+    if (!next) {
+      await stopBountyGeofences();
+      setBgAlerts('denied');
+      return;
+    }
+    const result = await requestBackgroundLocation();
+    setBgAlerts(result);
+    if (result === 'denied') {
+      Alert.alert(
+        'Background location required',
+        'To alert you when you walk past a bounty pin — even with pin1 closed — please enable "Always" location access in Settings.',
+      );
+    } else if (result === 'granted') {
+      Alert.alert('Background bounty alerts on', "We'll ping you whenever you walk within 100m of an active bounty.");
+    }
   };
 
   const onLogout = () => {
