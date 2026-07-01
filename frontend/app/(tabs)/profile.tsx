@@ -7,6 +7,8 @@ import api from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import { BadgeCardAuto, BadgeChip, fetchMyBadge, type BadgeData } from '../../src/Badge';
+import { useEffect, useState } from 'react';
 
 type Item = { icon: string; label: string; href: string; sub?: string; testID?: string };
 
@@ -28,8 +30,14 @@ const SETTINGS: Item[] = [
 export default function Profile() {
   const { user, refresh, signOut } = useAuth();
   const router = useRouter();
+  const [badge, setBadge] = useState<BadgeData | null>(null);
 
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+
+  // Refresh badge every time the tab gains focus (cheap query)
+  useEffect(() => {
+    fetchMyBadge().then(setBadge).catch(() => {});
+  }, [user?.id]);
 
   const toggle = async (v: boolean) => {
     await api.post('/user/availability', { available: v });
@@ -74,9 +82,14 @@ export default function Profile() {
           <View style={s.avatar}><Text style={s.avatarText}>{user?.username?.[0]?.toUpperCase()}</Text></View>
           <Text style={s.username} testID="profile-username">{user?.username}</Text>
           <Text style={s.id}>ANONYMOUS · ID {user?.id?.slice(0, 8)}</Text>
+          <View style={{ marginTop: 8 }}>
+            <BadgeChip badge={badge} />
+          </View>
         </View>
 
         <View style={s.content}>
+          <BadgeCardAuto />
+
           <View style={s.bento}>
             <View style={s.bentoCard}>
               <Text style={s.bentoNum}>{user?.rating_avg?.toFixed(1) ?? '5.0'}</Text>

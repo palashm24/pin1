@@ -1182,6 +1182,8 @@ async def spot_publish(body: SpotPublishIn, user=Depends(get_current_user)):
         "bonus_awarded": False,
     }
     await db.spot_posts.insert_one(post)
+    # Increment the receiver's `spots_published` counter — powers badge tiers
+    await db.users.update_one({"id": user["id"]}, {"$inc": {"spots_published": 1}})
     return _public_post(post, viewer_id=user["id"])
 
 @api_router.get("/spot/nearby")
@@ -1846,6 +1848,72 @@ async def streak_checkin(user=Depends(get_current_user)):
             else f"🔥 {new_day}-day streak · +{award} credits"
         ),
     }
+
+# ============================================================
+# BADGE PROGRESSION (Newcomer → Tourist → Explorer → Local → Legend)
+# ============================================================
+# Users earn badges as they publish more spots (real-world moments). Pairs
+# naturally with the daily streak: streak keeps you opening the app, badges
+# reward taking real action. Also acts as social proof next to your username.
+
+BADGE_TIERS = [
+    {"id": "newcomer", "label": "Newcomer", "emoji": "🌱", "min": 0,  "color": "#64748B"},
+    {"id": "tourist",  "label": "Tourist",  "emoji": "🎒", "min": 1,  "color": "#3B82F6"},
+    {"id": "explorer", "label": "Explorer", "emoji": "🧭", "min": 5,  "color": "#8B5CF6"},
+    {"id": "local",    "label": "Local",    "emoji": "📍", "min": 15, "color": "#16A34A"},
+    {"id": "legend",   "label": "Legend",   "emoji": "⭐", "min": 50, "color": "#F59E0B"},
+]
+
+def _compute_badge(spots_published: int) -> dict:
+    """Returns the user's current badge tier plus progress info toward the next
+    tier. Used both in the auth /me flow and the dedicated /badge/me endpoint."""
+    spots = max(0, int(spots_published or 0))
+    current = BADGE_TIERS[0]
+    next_tier = None
+    for i, tier in enumerate(BADGE_TIERS):
+        if spots >= tier["min"]:
+            current = tier
+            next_tier = BADGE_TIERS[i + 1] if i + 1 < len(BADGE_TIERS) else None
+    if next_tier:
+        span = next_tier["min"] - current["min"]
+        progressed = max(0, spots - current["min"])
+        progress = min(1.0, progressed / span) if span > 0 else 1.0
+        spots_to_next = max(0, next_tier["min"] - spots)
+    else:
+        progress = 1.0
+        spots_to_next = 0
+    return {
+        "tier_id": current["id"],
+        "label": current["label"],
+        "emoji": current["emoji"],
+        "color": current["color"],
+        "spots_published": spots,
+        "next_tier": {
+            "id": next_tier["id"],
+            "label": next_tier["label"],
+            "emoji": next_tier["emoji"],
+            "min_spots": next_tier["min"],
+        } if next_tier else None,
+        "progress": round(progress, 3),
+        "spots_to_next": spots_to_next,
+    }
+
+@api_router.get("/badge/me")
+async def badge_me(user=Depends(get_current_user)):
+    """Returns the caller's current badge tier + progress toward the next one.
+    Useful for the profile screen (progress bar) and social header chip."""
+    # Recompute from spot_posts to self-heal if the counter drifts.
+    live_count = await db.spot_posts.count_documents({"receiver_id": user["id"], "removed": {"$ne": True}})
+    # Persist the corrected counter (idempotent)
+    if int(user.get("spots_published") or 0) != live_count:
+        await db.users.update_one({"id": user["id"]}, {"$set": {"spots_published": live_count}})
+    return _compute_badge(live_count)
+
+@api_router.get("/badge/tiers")
+async def badge_tiers():
+    """Public list of all badge tiers — for the 'How badges work' section on profile."""
+    return BADGE_TIERS
+
 
 # ============================================================
 # GLOBAL TRENDING SPOT FEED ("Authentic TikTok of the real world")
