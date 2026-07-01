@@ -209,11 +209,3 @@ const s = StyleSheet.create({
   delete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.danger, marginTop: 10, backgroundColor: C.dangerSoft },
   brand: { color: C.textDim, fontSize: 11, textAlign: 'center', marginTop: 24, letterSpacing: 2 },
 });
-ius: 14, marginBottom: 8, borderWidth: 1, borderColor: C.border },
-  iconWrap: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border },
-  itemLabel: { color: C.text, fontWeight: '800', fontSize: 14 },
-  itemSub: { color: C.textMuted, fontSize: 12, marginTop: 2 },
-  signOut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.secondary, marginTop: 24 },
-  delete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.danger, marginTop: 10, backgroundColor: C.dangerSoft },
-  brand: { color: C.textDim, fontSize: 11, textAlign: 'center', marginTop: 24, letterSpacing: 2 },
-});

@@ -1,0 +1,33 @@
+{
+  "summary": "Regression verification for the iPhone Metro-bundling red-screen bug. All 6 checkpoints in the review request PASS. iOS platform bundle at /node_modules/expo-router/entry.bundle?platform=ios compiles cleanly (HTTP 200, 10.85MB JS bundle, backgroundGeofence module properly resolved and inlined). Web preview root loads HTTP 200. Source file audit confirms: (a) src/backgroundGeofence.ts imports expo-secure-store (in package.json), NOT @react-native-async-storage/async-storage. (b) app/(tabs)/profile.tsx ends cleanly at line 211 with `});` and a single trailing newline — no duplicated/corrupted style fragments after StyleSheet.create. Backend smoke test: GET /api/pricing/me, /api/alerts/categories, /api/spot/trending?limit=5 all return 200. Lint on backgroundGeofence.ts is clean. profile.tsx has 8 non-blocking lint warnings (duplicate react/react-native import statements + 4 unused geofence helpers) — worth cleanup but not a bundling blocker. The mobile red-screen bug (Metro 'Unable to resolve module ../../src/backgroundGeofence') is RESOLVED — the module is now discoverable and its dependency (expo-secure-store) is installed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "profile.tsx duplicate imports",
+       "issue": "React and react-native are each imported twice at the top of the file (lines 1+11 for react hooks, lines 2+12 for react-native). ESLint import/no-duplicates warning. Reference: /app/frontend/app/(tabs)/profile.tsx:1,2,11,12"},
+      {"component": "profile.tsx unused imports",
+       "issue": "isBackgroundGeofencingSupported, requestBackgroundLocation, getBackgroundLocationStatus, stopBountyGeofences are imported from ../../src/backgroundGeofence but never used in this file. Reference: /app/frontend/app/(tabs)/profile.tsx:13-18"}
+    ]
+  },
+  "test_report_links": ["/tmp/ios_bundle.js (10.85MB compiled bundle, kept for inspection)"],
+  "action_items": [
+    "OPTIONAL cleanup in app/(tabs)/profile.tsx: merge duplicate `import ... from 'react'` (line 1 + line 11) into a single statement, merge duplicate `import ... from 'react-native'` (line 2 + line 12), and remove the 4 unused imports from '../../src/backgroundGeofence' — these produce lint warnings but do not affect bundling."
+  ],
+  "critical_code_review_comments": [
+    "backgroundGeofence.ts is well-scoped: Platform.OS !== 'web' guard around TaskManager.defineTask, iOS 20-region cap enforced, ID-diff skip to avoid battery churn, and best-effort try/catch inside the background callback. No further concerns.",
+    "profile.tsx uses two separate import blocks from 'react' and 'react-native' — likely a merge artefact from adding the background-geofence UI. Consolidating imports would tidy the file."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "iOS bundle build verified via GET http://localhost:3000/node_modules/expo-router/entry.bundle?platform=ios&dev=true&bytecode=false (HTTP 200, ~10.85MB, contains resolved reference to ../../src/backgroundGeofence). The three string matches for 'Unable to resolve', 'SyntaxError' and 'async-storage' inside the bundle are all benign — they are runtime regex/warning strings from Reanimated's worklet runtime, JS core error class references, and react-native's deprecated-API warning text respectively, NOT actual Metro resolution failures.",
+  "rca_of_issue": "Original bug: src/backgroundGeofence.ts imported @react-native-async-storage/async-storage which was never added to package.json, causing Metro on iOS to raise `Unable to resolve module` and cascade-fail app/(tabs)/map.tsx which imports backgroundGeofence. Fix (already applied by main agent): switched the two persistence calls to expo-secure-store (getItemAsync/setItemAsync) which is in package.json at ~15.0.8. Secondary bug: profile.tsx had duplicated corrupted style-sheet fragments after `});` causing SyntaxError(212:21) — this was also cleaned; file now ends at line 211 with `});` and one trailing newline. Both fixes verified by successful iOS bundle compile + clean file audit."
+}

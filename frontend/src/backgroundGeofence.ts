@@ -21,10 +21,11 @@ import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import * as Notifications from 'expo-notifications';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 
 export const GEOFENCE_TASK = 'pin1-bounty-geofence';
-const REGIONS_CACHE_KEY = 'pin1_geofence_registered_bounties';
+const REGIONS_CACHE_KEY = 'pin1_geofence_bounties';       // stores JSON metadata
+const REGIONS_IDS_KEY = 'pin1_geofence_ids';              // stores the joined ID set for diff check
 const MAX_REGIONS = 20;              // iOS platform limit
 const GEOFENCE_RADIUS_M = 100;
 
@@ -47,7 +48,7 @@ if (Platform.OS !== 'web') {
     // The region.identifier is the bounty id
     try {
       // Look up saved bounty metadata for a richer notification body
-      const raw = await AsyncStorage.getItem(REGIONS_CACHE_KEY);
+      const raw = await SecureStore.getItemAsync(REGIONS_CACHE_KEY);
       const cache: Record<string, BountyLike> = raw ? JSON.parse(raw) : {};
       const meta = cache[region.identifier];
       const reward = meta?.reward ?? 0;
@@ -122,7 +123,7 @@ export async function syncBountyGeofences(
   }
 
   const currentIds = scoped.map(b => b.id).sort().join('|');
-  const lastIds = (await AsyncStorage.getItem(REGIONS_CACHE_KEY + '_ids')) || '';
+  const lastIds = (await SecureStore.getItemAsync(REGIONS_IDS_KEY)) || '';
   if (currentIds === lastIds && currentIds.length > 0) {
     return { registered: scoped.length, skipped: true };
   }
@@ -133,7 +134,8 @@ export async function syncBountyGeofences(
   }
 
   if (scoped.length === 0) {
-    await AsyncStorage.multiSet([[REGIONS_CACHE_KEY, '{}'], [REGIONS_CACHE_KEY + '_ids', '']]);
+    await SecureStore.setItemAsync(REGIONS_CACHE_KEY, '{}');
+    await SecureStore.setItemAsync(REGIONS_IDS_KEY, '');
     return { registered: 0, skipped: false };
   }
 
@@ -150,10 +152,8 @@ export async function syncBountyGeofences(
   // Persist metadata so the task callback can build rich notification text
   const cache: Record<string, BountyLike> = {};
   for (const b of scoped) cache[b.id] = b;
-  await AsyncStorage.multiSet([
-    [REGIONS_CACHE_KEY, JSON.stringify(cache)],
-    [REGIONS_CACHE_KEY + '_ids', currentIds],
-  ]);
+  await SecureStore.setItemAsync(REGIONS_CACHE_KEY, JSON.stringify(cache));
+  await SecureStore.setItemAsync(REGIONS_IDS_KEY, currentIds);
   return { registered: scoped.length, skipped: false };
 }
 
@@ -164,7 +164,8 @@ export async function stopBountyGeofences() {
   if (running) {
     try { await Location.stopGeofencingAsync(GEOFENCE_TASK); } catch {}
   }
-  await AsyncStorage.multiSet([[REGIONS_CACHE_KEY, '{}'], [REGIONS_CACHE_KEY + '_ids', '']]);
+  await SecureStore.setItemAsync(REGIONS_CACHE_KEY, '{}');
+  await SecureStore.setItemAsync(REGIONS_IDS_KEY, '');
 }
 
 // ---------- utils ----------
