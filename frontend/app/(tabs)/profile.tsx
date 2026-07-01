@@ -9,6 +9,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { BadgeCardAuto, BadgeChip, fetchMyBadge, type BadgeData } from '../../src/Badge';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
+import {
+  isBackgroundGeofencingSupported,
+  requestBackgroundLocation,
+  getBackgroundLocationStatus,
+  stopBountyGeofences,
+} from '../../src/backgroundGeofence';
 
 type Item = { icon: string; label: string; href: string; sub?: string; testID?: string };
 
@@ -123,6 +130,30 @@ export default function Profile() {
             />
           </View>
 
+          {/* Background bounty alerts — native-only, opt-in */}
+          {Platform.OS !== 'web' && (
+            <View style={s.row}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                <View style={s.iconWrap}><Ionicons name="navigate-circle-outline" size={20} color={C.primary} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.rowTitle}>Background Bounty Alerts</Text>
+                  <Text style={s.rowSub}>
+                    {bgAlerts === 'granted'
+                      ? 'Buzz me when I walk near a bounty — even with pin1 closed'
+                      : 'Off · needs "Always" location permission'}
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                testID="bg-alerts-toggle"
+                value={bgAlerts === 'granted'}
+                onValueChange={toggleBgAlerts}
+                trackColor={{ true: C.primary, false: '#ccc' }}
+                thumbColor="#fff"
+              />
+            </View>
+          )}
+
           {/* REWARDS */}
           <Text style={s.section}>REWARDS</Text>
           {renderItem({ icon: 'ribbon-outline', label: 'Rewards', sub: 'Tiers, bonuses & streaks', href: '/profile/rewards', testID: 'profile-rewards' }, 0)}
@@ -171,6 +202,14 @@ const s = StyleSheet.create({
   rowSub: { color: C.textMuted, fontSize: 12, marginTop: 2 },
   section: { color: C.textMuted, fontSize: 11, letterSpacing: 2, fontWeight: '700', marginTop: 24, marginBottom: 10 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, backgroundColor: C.surface, borderRadius: 14, marginBottom: 8, borderWidth: 1, borderColor: C.border },
+  iconWrap: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border },
+  itemLabel: { color: C.text, fontWeight: '800', fontSize: 14 },
+  itemSub: { color: C.textMuted, fontSize: 12, marginTop: 2 },
+  signOut: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.secondary, marginTop: 24 },
+  delete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: C.danger, marginTop: 10, backgroundColor: C.dangerSoft },
+  brand: { color: C.textDim, fontSize: 11, textAlign: 'center', marginTop: 24, letterSpacing: 2 },
+});
+ius: 14, marginBottom: 8, borderWidth: 1, borderColor: C.border },
   iconWrap: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border },
   itemLabel: { color: C.text, fontWeight: '800', fontSize: 14 },
   itemSub: { color: C.textMuted, fontSize: 12, marginTop: 2 },

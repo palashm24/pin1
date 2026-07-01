@@ -13,6 +13,7 @@ import SpotSheet from '../../src/SpotSheet';
 import type { SpotCluster } from '../../src/spot';
 import AlertSheet from '../../src/AlertSheet';
 import type { CommunityAlert } from '../../src/alerts';
+import { syncBountyGeofences, getBackgroundLocationStatus } from '../../src/backgroundGeofence';
 
 // Haversine distance in meters (small-scale approximation accurate enough <10km).
 function distM(aLat: number, aLng: number, bLat: number, bLng: number) {
@@ -125,6 +126,12 @@ export default function MapScreen() {
         setBounties(bRes.data);
         setSpots(sRes.data);
         setAlerts(aRes.data);
+        // Sync background geofences to the nearest ~20 active bounties.
+        // Silently no-ops if the user hasn't granted background location.
+        const bgStatus = await getBackgroundLocationStatus();
+        if (bgStatus === 'granted') {
+          syncBountyGeofences(bRes.data, pin.lat, pin.lng).catch(() => {});
+        }
       } catch {}
     };
     loadNearby();
