@@ -1,0 +1,42 @@
+{
+  "summary": "Regression retest for the two fixes flagged in iteration_8 — both PASS. (1) HIGH fix verified: /api/spot/publish now persists receiver_username on new spot_posts documents; the returned post AND /api/spot/feed both surface receiver_username==poster.username (not null, not 'deleted_user_*'). (2) MEDIUM fix verified: the delete-account guard now uses status IN ['pending','accepted','delivered'] with source_id==uid; a source with any active pending/accepted/delivered request is blocked with 400 'active requests in flight', while a source with only historical rated requests successfully anonymizes (mode='anonymized') and all rows are updated. Anonymize step correctly targets db.requests where source_id==uid (not requester_id). One-time backfill inside /api/spot/publish also verified — legacy spot_posts rows for the same receiver_id that lacked the field now carry receiver_username after any new publish. All 9 previously-passing scenarios from iteration_8 re-executed cleanly (wrong confirmation, cash-blocked delete, guest hard delete, self-report guard, idempotent report, 3-reporter shadow ban, 8 report reasons, /spot/feed exposing receiver_id/receiver_username, and now a real end-to-end publish flow). 16/16 backend tests green.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "GET /api/spot/nearby",
+        "issue": "Still returns CLUSTER shape only (no per-post receiver_id/receiver_username). Frontend Report-User relies on /spot/feed and /spot/cluster which do expose these fields. Non-blocking for the retest but the contract mismatch flagged in iteration_8 remains — either expose receiver fields on cluster.latest_id post or leave the spec pointing Report-User at /spot/cluster."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_delete_report_retest.py",
+    "/app/backend/tests/test_delete_report.py",
+    "/app/test_reports/pytest/retest_iteration_9.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: expose receiver_id/receiver_username on each cluster returned by /api/spot/nearby (from latest_id post) OR update the mobile Report-User flow to read from /spot/cluster + /spot/feed. Non-blocking — Report-User already works via /spot/feed and /spot/cluster.",
+    "OPTIONAL: consider a per-reporter daily rate-limit on /user/report to make the 3-reporter shadow-ban path collusion-resistant (already noted in iteration_8)."
+  ],
+  "critical_code_review_comments": [
+    "delete-account guard now correct (server.py:2059-2064): status IN ['pending','accepted','delivered'] and source_id==uid.",
+    "spot_publish (server.py:1155-1198) correctly stores receiver_username AND runs a one-time backfill via update_many on receiver_id where receiver_username missing — cheap because the filter excludes rows that already have the field.",
+    "anonymize step (server.py:2090-2093) still uses accepted_by_username (not receiver_username) on db.requests, but the receiver_username on spot_posts is anonymized separately via {'receiver_id': uid}. That is correct per model.",
+    "Consider adding a Pydantic min_length=1 on DeleteAccountIn.confirmation for a cleaner 422 before the string compare (still cosmetic)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_delete_report_retest.py (NEW - retest file with 7 additional cases covering both fixes)"
+  ],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "N/A (backend-only retest)"},
+  "seed_data_creation": "Tests create TEST_-prefixed users via /api/auth/signup and seed synthetic requests/spot_posts directly in Mongo to bypass image-moderation prerequisites. Teardown fixture wipes TEST_ users, deleted:true anonymized users, TEST-noted requests, TEST-caption spot_posts, and all user_reports.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Both HIGH and MEDIUM fixes from iteration_8 are green. Only remaining minor item is optional /spot/nearby cluster shape — non-blocking. When the feature moves to frontend UI verification, focus on: (a) ReportUserSheet no longer showing '@undefined' after real publish, (b) Delete-account screen surfacing the 'active requests in flight' error, (c) SpotCard receiver handle rendered on freshly published posts.",
+  "rca_of_issue": "N/A — both defects from iteration_8 are fixed and verified. No new defects surfaced."
+}

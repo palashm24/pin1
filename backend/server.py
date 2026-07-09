@@ -1173,7 +1173,8 @@ async def spot_publish(body: SpotPublishIn, user=Depends(get_current_user)):
         "id": str(uuid.uuid4()),
         "request_id": body.request_id,
         "source_id": r["source_id"],
-        "receiver_id": user["id"],  # private, never returned to clients
+        "receiver_id": user["id"],
+        "receiver_username": user.get("username"),   # persist for Report-User UX
         "lat": r["lat"], "lng": r["lng"],
         "location_name": r.get("location_name"),
         "media_type": r["media_type"],
@@ -1187,6 +1188,11 @@ async def spot_publish(body: SpotPublishIn, user=Depends(get_current_user)):
         "bonus_awarded": False,
     }
     await db.spot_posts.insert_one(post)
+    # One-time backfill of receiver_username on legacy rows (cheap, runs at most once per user)
+    await db.spot_posts.update_many(
+        {"receiver_id": user["id"], "receiver_username": {"$exists": False}},
+        {"$set": {"receiver_username": user.get("username")}},
+    )
     # Increment the receiver's `spots_published` counter — powers badge tiers
     await db.users.update_one({"id": user["id"]}, {"$inc": {"spots_published": 1}})
     return _public_post(post, viewer_id=user["id"])
@@ -2049,9 +2055,13 @@ async def delete_account(body: DeleteAccountIn, user=Depends(get_current_user)):
         )
 
     # Block if user has any ACTIVE / IN-FLIGHT requests they've created as source
-    active_reqs = await db.requests.count_documents({"requester_id": uid, "status": {"$in": ["open", "matched", "delivered_pending_review"]}})
+    # (statuses: pending = open bounty, accepted = someone's on it, delivered = awaiting rating)
+    active_reqs = await db.requests.count_documents({
+        "source_id": uid,
+        "status": {"$in": ["pending", "accepted", "delivered"]},
+    })
     if active_reqs > 0:
-        raise HTTPException(400, "You have active requests in flight. Cancel or complete them first.")
+        raise HTTPException(400, "You have active requests in flight. Please wait for them to complete or reject them first.")
 
     # Anonymize PII on user document
     anon_username = f"deleted_user_{uuid.uuid4().hex[:8]}"
@@ -2079,7 +2089,7 @@ async def delete_account(body: DeleteAccountIn, user=Depends(get_current_user)):
     # Anonymize authorship on retained content — replace names but keep the rows
     await db.spot_posts.update_many({"source_id": uid}, {"$set": {"source_username": anon_username}})
     await db.spot_posts.update_many({"receiver_id": uid}, {"$set": {"receiver_username": anon_username}})
-    await db.requests.update_many({"requester_id": uid}, {"$set": {"requester_username": anon_username}})
+    await db.requests.update_many({"source_id": uid}, {"$set": {"source_username": anon_username}})
     await db.requests.update_many({"accepted_by": uid}, {"$set": {"accepted_by_username": anon_username}})
 
     # Kill any active sessions (Google OAuth)
