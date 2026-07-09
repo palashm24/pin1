@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { C } from './theme';
 import api from './api';
 import { SpotPost, REACTIONS, timeAgo, timeUntilVanish } from './spot';
+import ReportUserSheet from './ReportUserSheet';
 
 const SHARE_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || '';
 
@@ -14,6 +15,7 @@ export default function SpotCard({ post, onChange, onPress }: {
   onPress?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [reportSheetOpen, setReportSheetOpen] = useState(false);
 
   const react = async (code: string) => {
     if (busy) return;
@@ -28,14 +30,22 @@ export default function SpotCard({ post, onChange, onPress }: {
   };
 
   const flag = () => {
-    Alert.alert('Report this post?', 'Hidden after 3 reports pending review.', [
+    // Two-step chooser: content vs user. Both actions send different signals to the moderation team.
+    Alert.alert('What do you want to report?', 'Pick the type of report — each triggers a different review flow.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Report', style: 'destructive', onPress: async () => {
-        try {
-          await api.post('/spot/flag', { spot_id: post.id });
-          Alert.alert('Thanks', 'Our team will review it.');
-        } catch {}
-      }},
+      {
+        text: 'This POST (content)', onPress: () => {
+          Alert.alert('Report this post?', 'The post gets auto-hidden once 3 people report it, pending human review.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Report post', style: 'destructive', onPress: async () => {
+              try { await api.post('/spot/flag', { spot_id: post.id }); Alert.alert('Thanks', 'Our team will review this post.'); } catch {}
+            }},
+          ]);
+        },
+      },
+      ...(post.receiver_id ? [{
+        text: 'The USER who posted this', onPress: () => setReportSheetOpen(true),
+      }] : []),
     ]);
   };
 
@@ -204,6 +214,17 @@ export default function SpotCard({ post, onChange, onPress }: {
           </View>
         )}
       </View>
+
+      <ReportUserSheet
+        visible={reportSheetOpen}
+        context={post.receiver_id ? {
+          target_user_id: post.receiver_id,
+          target_username: post.receiver_username,
+          context_type: 'spot_post',
+          context_id: post.id,
+        } : null}
+        onClose={() => setReportSheetOpen(false)}
+      />
     </TouchableOpacity>
   );
 }

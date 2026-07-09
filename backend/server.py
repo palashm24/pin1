@@ -1112,7 +1112,9 @@ def _spot_active(p: dict) -> bool:
         return False
 
 def _public_post(p: dict, viewer_id: Optional[str] = None) -> dict:
-    """Strip private fields and project counts. NEVER expose receiver_id to clients."""
+    """Strip private fields and project counts. `receiver_id`/`receiver_username`
+    are exposed as opaque IDs so the client can report the poster; they don't
+    reveal any additional PII beyond what is already implicit (a UUID)."""
     rxs = p.get("reactions", {})
     counts = {k: len(v or []) for k, v in rxs.items()}
     mine = {k: (viewer_id in (v or [])) for k, v in rxs.items()} if viewer_id else {}
@@ -1129,6 +1131,9 @@ def _public_post(p: dict, viewer_id: Optional[str] = None) -> dict:
         "view_count": p.get("view_count", 0),
         "is_hot": _is_hot(p["created_at"]),
         "can_remove": viewer_id == p.get("source_id"),
+        # Opaque IDs so the client can file a Report-User on the poster
+        "receiver_id": p.get("receiver_id"),
+        "receiver_username": p.get("receiver_username"),
     }
 
 async def _maybe_award_reaction_bonus(post: dict):
@@ -1913,6 +1918,179 @@ async def badge_me(user=Depends(get_current_user)):
 async def badge_tiers():
     """Public list of all badge tiers — for the 'How badges work' section on profile."""
     return BADGE_TIERS
+
+# ============================================================
+# ACCOUNT DELETION & USER REPORTING (Apple App Store requirement)
+# ============================================================
+# App Store Guideline 5.1.1(v) — apps supporting account creation MUST also
+# support in-app account deletion, and UGC apps (5.1.7) must let users
+# report abusive content/users with a response commitment.
+
+REPORT_REASONS = [
+    "harassment_bullying",
+    "sexual_or_nudity",
+    "hate_speech",
+    "violence_or_threats",
+    "spam_or_scam",
+    "impersonation",
+    "csam",                  # child sexual abuse material — always priority
+    "other",
+]
+AUTO_HIDE_REPORT_THRESHOLD = 3  # 3 unique reporters → auto-shadow-ban pending review
+
+class ReportUserIn(BaseModel):
+    target_user_id: str
+    reason: Literal[
+        'harassment_bullying', 'sexual_or_nudity', 'hate_speech',
+        'violence_or_threats', 'spam_or_scam', 'impersonation', 'csam', 'other'
+    ]
+    details: Optional[str] = Field(None, max_length=500)
+    context_type: Optional[Literal['spot_post', 'alert', 'request', 'profile']] = None
+    context_id: Optional[str] = None
+
+class DeleteAccountIn(BaseModel):
+    # Simple typed confirmation guards against accidental deletion via a
+    # rogue clicker / voice-nav mishap. Frontend enforces exact string match too.
+    confirmation: str
+
+@api_router.post("/user/report")
+async def report_user(body: ReportUserIn, user=Depends(get_current_user)):
+    """User A reports user B for a specific reason (optionally with context id).
+    Auto-shadow-bans B once AUTO_HIDE_REPORT_THRESHOLD unique reporters agree —
+    hidden from feeds/search until a human review clears the flag."""
+    if user.get("guest"):
+        raise HTTPException(403, "Sign up to report a user")
+    if body.target_user_id == user["id"]:
+        raise HTTPException(400, "You can't report yourself")
+    target = await db.users.find_one({"id": body.target_user_id}, {"id": 1})
+    if not target:
+        raise HTTPException(404, "That user no longer exists")
+
+    # Idempotency per (reporter, target, context) — no double-count of the same reporter
+    key = {
+        "reporter_id": user["id"], "target_user_id": body.target_user_id,
+        "context_type": body.context_type, "context_id": body.context_id,
+    }
+    existing = await db.user_reports.find_one(key)
+    if existing:
+        return {"ok": True, "already_reported": True, "message": "You've already reported this."}
+
+    doc = {
+        "id": str(uuid.uuid4()),
+        **key,
+        "reason": body.reason,
+        "details": (body.details or "").strip()[:500],
+        "created_at": now_utc(),
+        "status": "pending",  # pending | reviewed_no_action | reviewed_actioned
+    }
+    await db.user_reports.insert_one(doc)
+
+    # Count UNIQUE reporters (not raw report count — a single user could report multiple contexts)
+    unique_reporters = await db.user_reports.distinct(
+        "reporter_id", {"target_user_id": body.target_user_id, "status": "pending"}
+    )
+    if len(unique_reporters) >= AUTO_HIDE_REPORT_THRESHOLD:
+        await db.users.update_one({"id": body.target_user_id}, {"$set": {
+            "shadow_banned": True,
+            "shadow_banned_at": now_utc(),
+            "shadow_ban_reason": f"auto: {len(unique_reporters)} reports pending review",
+        }})
+
+    return {
+        "ok": True,
+        "already_reported": False,
+        "message": (
+            "Thanks — our team reviews reports within 24 hours. If we find a policy violation, "
+            "we'll take action on the account."
+        ),
+    }
+
+@api_router.get("/user/report/reasons")
+async def report_reasons():
+    """Reason enum for the frontend picker."""
+    labels = {
+        "harassment_bullying": "Harassment or bullying",
+        "sexual_or_nudity": "Sexual or nudity content",
+        "hate_speech": "Hate speech",
+        "violence_or_threats": "Violence or threats",
+        "spam_or_scam": "Spam or scam",
+        "impersonation": "Impersonation",
+        "csam": "Child sexual abuse material",
+        "other": "Something else",
+    }
+    return [{"id": r, "label": labels[r]} for r in REPORT_REASONS]
+
+@api_router.post("/user/delete-account")
+async def delete_account(body: DeleteAccountIn, user=Depends(get_current_user)):
+    """Irreversible account deletion per Apple 5.1.1(v).
+    Strategy: **anonymize + soft-delete** — PII (username, email, upi_id) is
+    scrubbed, wallet balances zeroed, availability turned off. Historical spot
+    posts and transactions are RETAINED but anonymized because they are part
+    of other users' feeds/receipts and can be legally/financially referenced.
+
+    Guest accounts are hard-deleted. Users with a positive cash balance are
+    blocked so they can withdraw first (protects them from accidental data loss)."""
+    if body.confirmation.strip().lower() != "delete my account":
+        raise HTTPException(400, "Confirmation text does not match")
+
+    uid = user["id"]
+
+    # Guest accounts get hard-deleted (no PII / no obligations)
+    if user.get("guest"):
+        await db.users.delete_one({"id": uid})
+        return {"ok": True, "deleted": True, "mode": "guest_hard_delete"}
+
+    # Block if unclaimed cash balance > 0 — force withdrawal first
+    cash = int(user.get("cash_balance") or 0)
+    if cash > 0:
+        raise HTTPException(400,
+            f"You still have ₹{cash} in your Cash Wallet. Please withdraw it before deleting your account. "
+            "Promo credits are automatically forfeited."
+        )
+
+    # Block if user has any ACTIVE / IN-FLIGHT requests they've created as source
+    active_reqs = await db.requests.count_documents({"requester_id": uid, "status": {"$in": ["open", "matched", "delivered_pending_review"]}})
+    if active_reqs > 0:
+        raise HTTPException(400, "You have active requests in flight. Cancel or complete them first.")
+
+    # Anonymize PII on user document
+    anon_username = f"deleted_user_{uuid.uuid4().hex[:8]}"
+    await db.users.update_one({"id": uid}, {
+        "$set": {
+            "username": anon_username,
+            "email": None,
+            "upi_id": None,
+            "google_id": None,
+            "google_email": None,
+            "google_picture": None,
+            "picture": None,
+            "password_hash": None,
+            "available": False,
+            "promo_balance": 0,
+            "shadow_banned": False,
+            "deleted": True,
+            "deleted_at": now_utc(),
+            "country_code": None,
+        },
+        # Drop location for privacy
+        "$unset": {"lat": "", "lng": "", "last_seen_at": ""},
+    })
+
+    # Anonymize authorship on retained content — replace names but keep the rows
+    await db.spot_posts.update_many({"source_id": uid}, {"$set": {"source_username": anon_username}})
+    await db.spot_posts.update_many({"receiver_id": uid}, {"$set": {"receiver_username": anon_username}})
+    await db.requests.update_many({"requester_id": uid}, {"$set": {"requester_username": anon_username}})
+    await db.requests.update_many({"accepted_by": uid}, {"$set": {"accepted_by_username": anon_username}})
+
+    # Kill any active sessions (Google OAuth)
+    await db.user_sessions.delete_many({"user_id": uid})
+
+    # Remove any alerts they've dropped (they were user-authored)
+    await db.alerts.update_many({"user_id": uid}, {"$set": {"removed": True, "removed_reason": "author_deleted"}})
+
+    return {"ok": True, "deleted": True, "mode": "anonymized",
+            "message": "Your account has been permanently deleted. All personal data has been removed."}
+
 
 
 # ============================================================

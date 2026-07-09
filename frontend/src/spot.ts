@@ -16,6 +16,8 @@ export type SpotPost = {
   view_count: number;
   is_hot: boolean;
   can_remove: boolean;
+  receiver_id?: string;
+  receiver_username?: string;
 };
 
 export type SpotCluster = {

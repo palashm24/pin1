@@ -1,0 +1,52 @@
+{
+  "summary": "Tested Apple 5.1.1(v) Delete Account + User Report flow. All 9 backend test scenarios pass (100%): wrong/correct confirmation, cash-blocked delete, guest hard-delete, self-report guard, idempotent report, 3-reporter shadow-ban auto-trigger, 8-reason enum, and spot receiver-field surfacing on /spot/feed. iOS bundle returns HTTP 200 (~10.9MB). All 5 listed frontend files exist and lint clean. profile.tsx onDelete correctly navigates to /profile/delete-account. SpotCard.tsx renders <ReportUserSheet /> with setReportSheetOpen state. spot.ts SpotPost includes optional receiver_id/receiver_username. However, one HIGH-priority backend defect found: /api/spot/publish never persists receiver_username on new posts (only receiver_id) — so freshly published posts will have receiver_username=null, breaking the frontend Report User label (@target_username). This ONLY gets populated retroactively on account deletion (server.py:2081). Existing/legacy posts before the deploy will also have receiver_username=null.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "POST /api/spot/publish",
+        "issue": "receiver_username is never stored on the spot_posts document at publish time (server.py:1172-1188 only sets receiver_id). Consequently /api/spot/feed, /api/spot/cluster, /api/spot/{id}, /api/spot/trending all return receiver_username=null for every newly published post. Frontend Report-User sheet renders @undefined instead of the real target username, and the report POST payload has no way to reference the poster by handle.",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": [
+      {
+        "endpoint": "GET /api/spot/nearby",
+        "issue": "Contract mismatch: this endpoint returns CLUSTER objects (anchor_lat, count, latest_id, ids[], hot), not individual spot posts. Receiver fields are NOT on the cluster shape. The requested requirement ('spot/nearby includes receiver_id/receiver_username') is only met via /spot/feed and /spot/cluster. Please either (a) expose receiver_id/receiver_username on each cluster (of the latest post) OR (b) update the spec to point the Report-User flow at /spot/cluster which does surface these fields."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Report User from Spot card",
+        "issue": "Because /api/spot/publish never stores receiver_username, SpotCard passes target_username=undefined to ReportUserSheet, which then renders '@undefined' below the sheet title. Functionally the report submits (only target_user_id is required), but the UI copy is broken.",
+        "affected_testIDs": ["report-close", "reason-*", "submit-report"]
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_delete_report.py",
+    "/app/test_reports/pytest/delete_report_results.xml"
+  ],
+  "action_items": [
+    "In /api/spot/publish (server.py ~L1172): add `receiver_username: user['username']` to the spot post document alongside receiver_id, so freshly published posts expose the receiver's display handle to the frontend Report-User flow.",
+    "Backfill existing spot_posts once with a one-time script: for each post lacking receiver_username, look up users.username by receiver_id and update the doc.",
+    "Optional: expose receiver_id/receiver_username on each cluster returned by /api/spot/nearby (e.g. from the latest_id post) OR clarify in the review spec that the Report User flow reads from /spot/cluster / /spot/feed."
+  ],
+  "critical_code_review_comments": [
+    "server.py:2052 checks db.requests for status in ['open','matched','delivered_pending_review'] but the codebase uses statuses ['pending','accepted','delivered','rated','rejected',...]. This active-request guard on delete-account is a no-op — a source with a live 'pending'/'accepted' request could still delete. Consider aligning to ['pending','accepted','delivered'] or removing the guard.",
+    "server.py:2044 casts cash_balance to int(); if a legacy user has a float balance this still trips the guard correctly, but consider ensuring cash_balance is always stored as int elsewhere (top-up paths).",
+    "DeleteAccountIn only has `confirmation: str`; consider adding min_length=1 to fail fast on empty payloads before the lowercase compare.",
+    "user/report has no rate-limit — a single user could flood distinct target_user_ids with reports. Since 3 unique reporters shadow-ban, this is exploited only via collusion, but a per-reporter daily cap is worth adding."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "N/A (structural review only)"},
+  "seed_data_creation": "Tests create TEST_-prefixed users via /api/auth/signup and clean them up on teardown. One temporary spot_post with caption 'TEST spot' is inserted and removed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Focus on the receiver_username persistence fix in /api/spot/publish. After the fix, re-run backend/tests/test_delete_report.py (specifically TestSpotReceiverFields). Also verify end-to-end that publishing a real spot via /spot/publish (rated request → publish) surfaces receiver_username in /spot/feed. Delete-account, report, reasons, and shadow-ban flows are all green.",
+  "rca_of_issue": "Root cause: /api/spot/publish endpoint (server.py L1155-1192) constructs the spot_posts document with `receiver_id: user['id']` but omits `receiver_username`. The `_public_post()` helper (L1114-1137) reads receiver_username via `p.get('receiver_username')` which returns None when the field was never persisted. Reproduction: (1) sign up two users, (2) create+accept+deliver+rate a photo request between them, (3) POST /api/spot/publish as the receiver, (4) GET /api/spot/feed — the returned post has receiver_username: null. Mitigation: add one line `\"receiver_username\": user['username'],` to the post dict in spot_publish() and run a one-time backfill for existing rows."
+}

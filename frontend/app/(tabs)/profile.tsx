@@ -85,14 +85,7 @@ export default function Profile() {
   };
 
   const onDelete = () => {
-    Alert.alert(
-      'Delete account?',
-      'This will permanently delete your pin1 account, credits, and history. This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete Forever', style: 'destructive', onPress: () => Alert.alert('Request received', 'Your account will be deleted within 24 hours. We have sent a confirmation to your inbox.') },
-      ]
-    );
+    router.push('/profile/delete-account');
   };
 
   const renderItem = (item: Item, index: number) => (
