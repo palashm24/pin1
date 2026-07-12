@@ -22,6 +22,8 @@ const SUPPORT: Item[] = [
   { icon: 'help-circle-outline', label: 'Help Center', href: '/profile/help-center', testID: 'profile-help' },
   { icon: 'people-circle-outline', label: 'Community Guidelines', href: '/profile/community-guidelines', testID: 'profile-community' },
   { icon: 'chatbubbles-outline', label: 'Contact Us', href: '/profile/contact', testID: 'profile-contact' },
+  { icon: 'shield-outline', label: 'Privacy Policy', href: '/profile/privacy', testID: 'profile-privacy' },
+  { icon: 'document-text-outline', label: 'Terms of Service', href: '/profile/terms', testID: 'profile-terms' },
   { icon: 'information-circle-outline', label: 'About', href: '/profile/about', testID: 'profile-about' },
 ];
 

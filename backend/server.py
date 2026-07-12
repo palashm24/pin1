@@ -1926,6 +1926,23 @@ async def badge_tiers():
     return BADGE_TIERS
 
 # ============================================================
+# LEGAL PAGES (Privacy Policy + Terms of Service)
+# ============================================================
+# Publicly hosted HTML — the URLs go on App Store Connect / Play Console.
+# Content is generated at import time from backend/legal_content.py.
+from legal_content import PRIVACY_POLICY_HTML as _PRIVACY_HTML, TERMS_HTML as _TERMS_HTML
+
+@api_router.get("/legal/privacy")
+async def legal_privacy():
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(_PRIVACY_HTML, headers={"Cache-Control": "public, max-age=3600"})
+
+@api_router.get("/legal/terms")
+async def legal_terms():
+    from fastapi.responses import HTMLResponse
+    return HTMLResponse(_TERMS_HTML, headers={"Cache-Control": "public, max-age=3600"})
+
+# ============================================================
 # ACCOUNT DELETION & USER REPORTING (Apple App Store requirement)
 # ============================================================
 # App Store Guideline 5.1.1(v) — apps supporting account creation MUST also

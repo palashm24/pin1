@@ -98,6 +98,12 @@ export default function Signup() {
             <TouchableOpacity testID="signup-submit-button" style={s.btn} onPress={onSubmit} disabled={loading}>
               {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.btnText}>CREATE ACCOUNT</Text>}
             </TouchableOpacity>
+            <Text style={s.legalDisclaimer}>
+              By creating an account you agree to our{' '}
+              <Link href="/profile/terms" asChild><Text style={s.legalLink}>Terms of Service</Text></Link>
+              {' '}and{' '}
+              <Link href="/profile/privacy" asChild><Text style={s.legalLink}>Privacy Policy</Text></Link>.
+            </Text>
             <Link href="/(auth)/login" asChild>
               <TouchableOpacity testID="go-to-login-link" style={{ marginTop: 20, alignItems: 'center' }}>
                 <Text style={{ color: C.textMuted }}>Have one? <Text style={{ color: C.primary }}>Sign in</Text></Text>
@@ -125,4 +131,6 @@ const s = StyleSheet.create({
   input: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.borderStrong, color: C.text, padding: 14, borderRadius: 10, marginTop: 8, fontSize: 16 },
   btn: { backgroundColor: C.primary, padding: 16, borderRadius: 999, marginTop: 28, alignItems: 'center' },
   btnText: { color: '#FFFFFF', fontWeight: '900', letterSpacing: 1 },
+  legalDisclaimer: { color: C.textMuted, fontSize: 11, textAlign: 'center', marginTop: 14, lineHeight: 17, paddingHorizontal: 8 },
+  legalLink: { color: C.primary, fontWeight: '700', textDecorationLine: 'underline' },
 });
