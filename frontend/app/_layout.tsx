@@ -8,6 +8,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { View, ActivityIndicator, Platform } from 'react-native';
 import { C } from '../src/theme';
 import StreakWatcher from '../src/StreakWatcher';
+import OnboardingCarousel from '../src/OnboardingCarousel';
 
 // Keep splash up until fonts are ready.
 // IMPORTANT: We load vector-icon fonts from our OWN /assets/fonts copies
@@ -49,6 +50,7 @@ export default function RootLayout() {
       <AuthProvider>
         <StatusBar style="dark" />
         <StreakWatcher />
+        <OnboardingCarousel onFinished={() => {}} />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#FFFFFF' } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" />

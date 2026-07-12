@@ -1943,6 +1943,69 @@ async def legal_terms():
     return HTMLResponse(_TERMS_HTML, headers={"Cache-Control": "public, max-age=3600"})
 
 # ============================================================
+# FIRST-LAUNCH TUTORIAL BONUS
+# ============================================================
+# On first login/signup, we award 20 promo credits + mark onboarding_completed.
+# The frontend shows a 4-step welcome carousel, and the "Claim" button hits
+# this endpoint. Idempotent — safe to retry.
+WELCOME_BONUS_CREDITS = 20
+
+@api_router.get("/onboarding/status")
+async def onboarding_status(user=Depends(get_current_user)):
+    """Frontend calls this on app open to decide whether to show the welcome
+    carousel. Guests always get onboarding_completed=true (skip)."""
+    if user.get("guest"):
+        return {"completed": True, "welcome_bonus_claimed": True, "bonus_amount": 0}
+    return {
+        "completed": bool(user.get("onboarding_completed")),
+        "welcome_bonus_claimed": bool(user.get("welcome_bonus_claimed")),
+        "bonus_amount": WELCOME_BONUS_CREDITS,
+    }
+
+@api_router.post("/onboarding/claim-welcome-bonus")
+async def claim_welcome_bonus(user=Depends(get_current_user)):
+    """Idempotent claim. First call awards the credits and marks the flag.
+    Subsequent calls return the current state without double-crediting."""
+    if user.get("guest"):
+        raise HTTPException(403, "Sign up to claim the welcome bonus")
+    if user.get("welcome_bonus_claimed"):
+        return {
+            "already_claimed": True,
+            "awarded_credits": 0,
+            "message": "Welcome bonus was already claimed.",
+        }
+    # Award atomically and set both flags
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"welcome_bonus_claimed": True, "onboarding_completed": True,
+                  "welcome_bonus_claimed_at": now_utc()},
+         "$inc": {"promo_balance": WELCOME_BONUS_CREDITS}},
+    )
+    await db.transactions.insert_one({
+        "id": str(uuid.uuid4()),
+        "user_id": user["id"],
+        "type": "welcome_bonus",
+        "amount": WELCOME_BONUS_CREDITS,
+        "balance_type": "promo",
+        "created_at": now_utc(),
+    })
+    return {
+        "already_claimed": False,
+        "awarded_credits": WELCOME_BONUS_CREDITS,
+        "message": f"🎉 Welcome to pin1 — +{WELCOME_BONUS_CREDITS} promo credits added!",
+    }
+
+@api_router.post("/onboarding/dismiss")
+async def dismiss_onboarding(user=Depends(get_current_user)):
+    """User closed the welcome flow without claiming — mark done so we don't
+    keep nagging them."""
+    if user.get("guest"):
+        return {"ok": True}
+    await db.users.update_one({"id": user["id"]}, {"$set": {"onboarding_completed": True}})
+    return {"ok": True}
+
+
+# ============================================================
 # ACCOUNT DELETION & USER REPORTING (Apple App Store requirement)
 # ============================================================
 # App Store Guideline 5.1.1(v) — apps supporting account creation MUST also

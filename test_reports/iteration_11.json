@@ -1,0 +1,35 @@
+{
+  "summary": "Iteration 11 — First-Launch Tutorial (welcome carousel). Backend: all 3 new /api/onboarding/* endpoints validated end-to-end against the public URL, including the guest-skip / guest-403 / idempotent-claim / dismiss-does-not-credit contracts. Also validated no regression on /pricing/me, /streak/me, /badge/tiers, /alerts/categories, /user/report/reasons, /legal/privacy, /legal/terms. Static structural checks on /app/frontend/src/OnboardingCarousel.tsx and /app/frontend/app/_layout.tsx passed the review checklist. iOS Metro bundle at /node_modules/expo-router/entry.bundle?platform=ios returned 200. 27/27 pytest tests pass.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_onboarding.py",
+    "/app/test_reports/pytest/onboarding_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py line 2004 (/onboarding/dismiss): correctly does NOT set welcome_bonus_claimed. Verified the claim path can still award credits later even after a dismiss — this is the intended behaviour but E1 should confirm it matches product intent (dismiss = 'I'll do it later', not 'forfeit bonus').",
+    "server.py line 1965 (claim-welcome-bonus): idempotency is implemented via an early return on the flag, then a single $set+$inc update. This is race-safe only for the current single-worker deployment; if backend is ever scaled to multiple workers a concurrent double-claim could still race between the read and the update. Consider using a conditional update (update_one with filter {welcome_bonus_claimed: {$ne: true}} and check modified_count) for hard idempotency.",
+    "server.py: guest users are checked via user.get('guest') but the current codebase has no endpoint that CREATES a doc with guest:true. The onboarding guest paths are therefore effectively dead code at the moment (frontend guest mode is client-only, never gets an auth token). Tests exercise the branch by flipping the flag in Mongo directly."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_onboarding.py (new)"
+  ],
+  "success_rate": {
+    "backend": "100% (27/27)",
+    "frontend": "structural checks only (7/7)"
+  },
+  "seed_data_creation": "Created ~10 disposable users prefixed TEST_onb_* via /api/auth/signup. All deleted along with their welcome_bonus transactions in module teardown.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Reusable test file at /app/backend/tests/test_onboarding.py. It uses sync pymongo (not motor) via MONGO_URL from /app/backend/.env — this avoids the shared-event-loop trap that bit test_auth_guest_google.py-style patterns. Guest scenarios simulate a guest by flipping users.guest = true in Mongo after signup (there is no /auth/guest endpoint on the backend).",
+  "rca_of_issue": "N/A — no bugs found."
+}
