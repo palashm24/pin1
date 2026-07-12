@@ -1,0 +1,36 @@
+{
+  "summary": "Security regression retest for SEC-001 (Razorpay topup trust), SEC-002 (BOLA on /api/requests/{id}), and SEC-003 (image magic-byte sniffing on /api/spot/{id}/image). All 3 fixes verified via 20 pytest cases (10 security + 10 non-regression). 20/20 PASS. Static code review confirms: topup_verify fetches Razorpay payment, validates status in (captured,authorized) and order_id linkage, derives amount from paise//100, logs razorpay_amount_paise & claimed_package, returns 'credited' field. get_request enforces source/receiver-only for private data, returns REDACTED public subset for pending unassigned bounties, returns 403 for third-parties on accepted requests. spot_image calls _sniff_image_mime (JPEG/PNG/GIF/WebP only), returns 415 for SVG/HTML, sets X-Content-Type-Options: nosniff and Content-Disposition: inline.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_security_regression.py",
+    "/app/test_reports/pytest/security_regression.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "SEC-001 correctly implemented: server.py:874-927 fetches payment from Razorpay, validates status in (captured, authorized), checks order_id == body.razorpay_order_id, credits paise//100 (not client-supplied package), and logs both razorpay_amount_paise + claimed_package in transactions doc for audit.",
+    "SEC-002 correctly implemented: server.py:630-656 restricts full doc to source_id or accepted_by. Pending+unassigned requests expose a whitelisted public subset (id, source_id, lat, lng, media_type, reward, note, location_name, status, created_at, expires_at) without media_base64/messages/candidates. Accepted-status requests to third-parties return 403.",
+    "SEC-003 correctly implemented: server.py:1416-1467. _sniff_image_mime returns None for anything that isn't JPEG/PNG/GIF/WebP magic bytes; spot_image raises 415 on None. Response headers include X-Content-Type-Options: nosniff and Content-Disposition: inline; filename=... Content-Type is the SNIFFED mime, not the data-URI claim.",
+    "Minor: server.py is 2287 lines — exceeds the 700-line guideline. Recommend splitting into routers/{auth,wallet,requests,spot}.py in a future iteration (not blocking store launch)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_security_regression.py"
+  ],
+  "success_rate": {
+    "backend": "100% (20/20)",
+    "frontend": "not tested (backend-only scope)"
+  },
+  "seed_data_creation": "Test users prefixed TEST_sec_* created on-the-fly; all cleaned up after run (13 users, 18 transactions, 5 requests, spot_posts with TEST_sec003_* id also cleaned).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "test_security_regression.py can be reused as a regression gate before store launch. It signup-creates fresh users each run and cleans up TEST_sec_* prefixed data. SEC-001 real Razorpay fetch cannot be dynamically tested without a captured payment_id — coverage is: (a) invalid HMAC signature returns 400 and does NOT credit, (b) static grep confirms fetch path + paise derivation + audit fields. If Razorpay ever exposes a sandbox with test payment_ids, extend test_static_amount_derivation_from_razorpay with a live fetch flow. SEC-003 test inserts docs directly via motor to bypass /spot/publish state constraints — reuse this pattern for other media-based regression tests.",
+  "rca_of_issue": "N/A — this iteration is a REGRESSION VERIFICATION, not a bug hunt. All three security fixes are correctly implemented and behave as designed under both happy-path and attack-path tests."
+}

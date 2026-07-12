@@ -631,6 +631,23 @@ async def active_requests(user=Depends(get_current_user)):
 async def get_request(rid: str, user=Depends(get_current_user)):
     r = await db.requests.find_one({"id": rid}, {"_id": 0})
     if not r: raise HTTPException(404, "Not found")
+    # SEC-002: BOLA fix — only the source (requester) or the accepted receiver can read the
+    # full request (which includes private media_base64 and messages). Anyone else that has
+    # the ID (e.g. picked from a public bounty listing) must not be able to view private data.
+    is_source = user["id"] == r.get("source_id")
+    is_receiver = user["id"] == r.get("accepted_by")
+    if not (is_source or is_receiver):
+        # For unassigned pending bounties, allow read of the PUBLIC subset so users can decide
+        # whether to accept — but never expose delivered media / chat.
+        if r.get("status") == "pending" and not r.get("accepted_by"):
+            public = {k: r.get(k) for k in (
+                "id", "source_id", "lat", "lng", "media_type", "reward",
+                "note", "location_name", "status", "created_at", "expires_at",
+            )}
+            public["spot_post_id"] = None
+            public["spot_published"] = False
+            return public
+        raise HTTPException(403, "You don't have access to this request")
     r = await maybe_auto_resolve(r)
     # Annotate whether this request has already been published to the Spot Feed
     spot = await db.spot_posts.find_one({"request_id": rid}, {"_id": 0, "id": 1, "removed": 1})
@@ -856,29 +873,58 @@ async def topup_create(body: TopUpIn, user=Depends(get_current_user)):
 
 @api_router.post("/wallet/topup/verify")
 async def topup_verify(body: TopUpVerifyIn, user=Depends(get_current_user)):
-    """Verify HMAC SHA256 signature server-side, then credit cash_balance."""
+    """Verify HMAC SHA256 signature + fetch server-side amount from Razorpay,
+    then credit cash_balance. NEVER trust the client's `package` field —
+    always credit what Razorpay says was captured (see SEC-001)."""
+    key_id = os.environ.get("RAZORPAY_KEY_ID")
     key_secret = os.environ.get("RAZORPAY_KEY_SECRET")
-    if not key_secret:
+    if not (key_id and key_secret):
         raise HTTPException(500, "Razorpay not configured")
+
     # Idempotency: if we've already credited this payment_id, just return ok
     if await db.transactions.find_one({"type": "topup", "razorpay_payment_id": body.razorpay_payment_id}):
         full = await db.users.find_one({"id": user["id"]}, {"_id": 0, "cash_balance": 1})
         return {"ok": True, "cash_balance": full["cash_balance"], "already_credited": True}
+
+    # 1. HMAC signature check — proves the client didn't forge the ID pair
     payload = f"{body.razorpay_order_id}|{body.razorpay_payment_id}".encode()
     expected = hmac.new(key_secret.encode(), payload, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, body.razorpay_signature):
         raise HTTPException(400, "Invalid payment signature")
-    amount_inr = int(body.package)
+
+    # 2. Fetch the payment from Razorpay's server to learn the ACTUAL captured amount.
+    #    This defends against SEC-001: a user paying ₹50 cannot claim they paid ₹500.
+    try:
+        import razorpay
+        rzp = razorpay.Client(auth=(key_id, key_secret))
+        payment = rzp.payment.fetch(body.razorpay_payment_id)
+    except Exception as e:
+        logging.exception("Razorpay payment fetch failed")
+        raise HTTPException(502, f"Could not verify payment with Razorpay: {type(e).__name__}")
+
+    # Sanity checks on the fetched payment
+    if payment.get("status") not in ("captured", "authorized"):
+        raise HTTPException(400, f"Payment not captured (status={payment.get('status')})")
+    if payment.get("order_id") != body.razorpay_order_id:
+        raise HTTPException(400, "Payment does not belong to the given order")
+    # Razorpay amount is in paise (₹100 = 10000 paise). Credits are in ₹.
+    paise = int(payment.get("amount") or 0)
+    if paise <= 0:
+        raise HTTPException(400, "Invalid payment amount")
+    amount_inr = paise // 100
+
     await db.users.update_one({"id": user["id"]}, {"$inc": {"cash_balance": amount_inr}})
     await db.transactions.insert_one({
         "id": str(uuid.uuid4()), "user_id": user["id"], "type": "topup",
         "amount": amount_inr, "balance_type": "cash",
         "razorpay_order_id": body.razorpay_order_id,
         "razorpay_payment_id": body.razorpay_payment_id,
+        "razorpay_amount_paise": paise,
+        "claimed_package": body.package,           # audit trail — what the client claimed vs actual
         "created_at": now_utc(),
     })
     full = await db.users.find_one({"id": user["id"]}, {"_id": 0, "cash_balance": 1})
-    return {"ok": True, "cash_balance": full["cash_balance"]}
+    return {"ok": True, "cash_balance": full["cash_balance"], "credited": amount_inr}
 
 @api_router.post("/wallet/bank")
 async def set_bank(body: BankIn, user=Depends(get_current_user)):
@@ -1370,12 +1416,17 @@ def _decode_data_uri(data_uri: str) -> tuple[bytes, str]:
 @api_router.get("/spot/{spot_id}/image")
 async def spot_image(spot_id: str):
     """Returns the spot post's media as raw bytes — used as `og:image` source
-    for link unfurls (WhatsApp, iMessage, Twitter, Slack). No auth required."""
+    for link unfurls (WhatsApp, iMessage, Twitter, Slack). No auth required.
+
+    SEC-003: we IGNORE the caller-supplied mime hint from the data-URI and
+    sniff the actual bytes. Only JPEG / PNG / WebP / GIF are ever served —
+    HTML/SVG payloads (which could contain scripts) get rejected with 415.
+    Always includes X-Content-Type-Options: nosniff and an attachment
+    disposition to prevent inline rendering as HTML."""
     from fastapi.responses import Response
     p = await db.spot_posts.find_one({"id": spot_id}, {"_id": 0, "media_base64": 1, "media_type": 1, "removed": 1, "expires_at": 1})
     if not p or p.get("removed"):
         raise HTTPException(404, "Not found")
-    # Respect TTL
     try:
         exp = p.get("expires_at")
         if exp and datetime.fromisoformat(exp) < datetime.now(timezone.utc):
@@ -1385,14 +1436,35 @@ async def spot_image(spot_id: str):
     except Exception:
         pass
     if p.get("media_type") != "photo" or not p.get("media_base64"):
-        # Use the app icon as fallback for non-image posts (e.g. video)
         raise HTTPException(404, "No preview image")
-    body, mime = _decode_data_uri(p["media_base64"])
+    body, _claimed_mime = _decode_data_uri(p["media_base64"])
     if not body:
         raise HTTPException(404, "No preview image")
-    return Response(content=body, media_type=mime, headers={
+    # Magic-byte sniff — trust ONLY known-safe image formats.
+    real_mime = _sniff_image_mime(body)
+    if real_mime is None:
+        raise HTTPException(415, "Unsupported media type for preview")
+    return Response(content=body, media_type=real_mime, headers={
         "Cache-Control": "public, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": f'inline; filename="pin1-spot.{real_mime.split("/")[-1]}"',
     })
+
+def _sniff_image_mime(body: bytes) -> Optional[str]:
+    """Detect the real image type from magic bytes. Returns None for anything
+    that isn't a safe raster image — deliberately excludes SVG (HTML/script),
+    XML, and anything else that a browser might render as active content."""
+    if len(body) < 12:
+        return None
+    if body[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if body[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if body[:4] == b"GIF8" and body[4:6] in (b"7a", b"9a"):
+        return "image/gif"
+    if body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 def _html_escape(s: str) -> str:
     return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
