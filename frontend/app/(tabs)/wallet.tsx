@@ -10,6 +10,11 @@ import { usePricing } from '../../src/pricing';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
+// ---------- Payments feature flag ----------
+// Test-mode keys are compliance-rejected on both stores. Flip this to true in
+// /app/frontend/.env once LIVE Razorpay + Stripe keys are in place.
+const PAYMENTS_ENABLED = process.env.EXPO_PUBLIC_PAYMENTS_ENABLED === 'true';
+
 // ---------- Razorpay (T3 / India) packages — backend-defined ----------
 const RZP_PACKAGES: { id: '50' | '200' | '500'; credits: number; price: string; tag?: string }[] = [
   { id: '50', credits: 50, price: '₹49' },
@@ -24,8 +29,8 @@ export default function Wallet() {
   const { refresh } = useAuth();
   const pricing = usePricing();
   const tier = pricing?.tier;
-  const useStripe = tier === 'T1' || tier === 'T2';
-  const useRazorpay = tier === 'T3' || !tier; // default to Razorpay flow while pricing loads
+  const useStripe = PAYMENTS_ENABLED && (tier === 'T1' || tier === 'T2');
+  const useRazorpay = PAYMENTS_ENABLED && (tier === 'T3' || !tier); // default to Razorpay flow while pricing loads
 
   const [bal, setBal] = useState<any>({ promo_balance: 0, cash_balance: 0, upi_id: null });
   const [txns, setTxns] = useState<any[]>([]);
@@ -186,6 +191,22 @@ export default function Wallet() {
               <Text style={s.infoText}>Promo earnings can be re-spent on requests but cannot be withdrawn. Only cash payouts can be sent to your bank.</Text>
             </View>
 
+            {/* Payments-disabled banner — hides top-up + withdrawal when running with
+                TEST payment keys (Apple / Play policy requires LIVE keys before shipping). */}
+            {!PAYMENTS_ENABLED && (
+              <View style={s.comingSoonCard} testID="payments-coming-soon">
+                <View style={s.comingSoonIcon}>
+                  <Ionicons name="hourglass" size={22} color={C.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.comingSoonTitle}>Wallet top-ups coming soon</Text>
+                  <Text style={s.comingSoonSub}>
+                    Real-money top-ups launch in the next update. For now, earn free promo credits by opening pin1 daily, keeping streaks, publishing spots and getting reactions.
+                  </Text>
+                </View>
+              </View>
+            )}
+
             {/* TOP UP — Razorpay (T3 / India) */}
             {useRazorpay && (
               <>
@@ -309,6 +330,10 @@ const s = StyleSheet.create({
   balValue: { color: '#FFFFFF', fontSize: 36, fontWeight: '900', letterSpacing: -1 },
   balSub: { color: 'rgba(255,255,255,0.8)', fontSize: 10, letterSpacing: 1 },
   infoBanner: { flexDirection: 'row', gap: 8, padding: 10, marginTop: 12, backgroundColor: C.surface, borderRadius: 10, borderWidth: 1, borderColor: C.border },
+  comingSoonCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, marginTop: 14, borderRadius: 14, backgroundColor: C.primarySoft, borderWidth: 1, borderColor: C.primary + '40' },
+  comingSoonIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  comingSoonTitle: { color: C.text, fontSize: 14, fontWeight: '900', letterSpacing: 0.3 },
+  comingSoonSub: { color: C.textMuted, fontSize: 12, lineHeight: 18, marginTop: 4 },
   infoText: { color: C.textMuted, fontSize: 11, flex: 1, lineHeight: 16 },
   section: { color: C.textMuted, fontSize: 11, letterSpacing: 2, fontWeight: '700', marginTop: 22, marginBottom: 10 },
   pkgs: { flexDirection: 'row', gap: 10 },
