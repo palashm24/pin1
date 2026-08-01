@@ -25,7 +25,7 @@ export default function ContactUs() {
           <View style={s.iconWrap}><Ionicons name="mail" size={20} color={C.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={s.rowTitle}>Email</Text>
-            <Text style={s.rowSub}>support@pin1.app</Text>
+            <Text style={s.rowSub}>pin1@crazylauncher.com</Text>
           </View>
         </View>
         <View style={s.row}>

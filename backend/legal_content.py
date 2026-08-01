@@ -12,7 +12,7 @@ happy with self-hosted policies as long as they are:
 """
 
 LAST_UPDATED = "2025-06-30"
-CONTACT_EMAIL = "support@pin1.app"  # <-- change this if your support email is different
+CONTACT_EMAIL = "pin1@crazylauncher.com"  # <-- change this if your support email is different
 
 _BASE_CSS = """
 :root { color-scheme: light; }
