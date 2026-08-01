@@ -29,13 +29,6 @@ export default function ContactUs() {
           </View>
         </View>
         <View style={s.row}>
-          <View style={s.iconWrap}><Ionicons name="logo-whatsapp" size={20} color={C.primary} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.rowTitle}>WhatsApp</Text>
-            <Text style={s.rowSub}>+91 80000 12345</Text>
-          </View>
-        </View>
-        <View style={s.row}>
           <View style={s.iconWrap}><Ionicons name="time" size={20} color={C.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={s.rowTitle}>Response time</Text>
