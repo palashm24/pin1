@@ -41,6 +41,15 @@ export async function triggerLocalBountyAlert(bounty: {
   if (_alerted.has(bounty.id)) return;
   _alerted.add(bounty.id);
   try {
+    // Ensure Android 13+ POST_NOTIFICATIONS permission is granted before
+    // scheduling. Silent no-op if user denied — never blocks app usage.
+    const { status: existing } = await Notifications.getPermissionsAsync();
+    let status = existing;
+    if (existing !== 'granted') {
+      const r = await Notifications.requestPermissionsAsync();
+      status = r.status;
+    }
+    if (status !== 'granted') return;
     await Notifications.scheduleNotificationAsync({
       content: {
         title: '🚩 Bounty within 100m!',
