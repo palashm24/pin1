@@ -1529,6 +1529,7 @@ def _share_html(canonical: str, og_image: str, caption: str, location_name: str,
     desc_parts.append(f"Captured {time_ago} · {media_type}")
     description = " · ".join([d for d in desc_parts if d])
 
+    app_url = os.environ.get('PUBLIC_APP_URL') or os.environ.get('APP_URL') or canonical or 'https://pin1.app'
     e = _html_escape
     return f"""<!doctype html>
 <html lang="en">
@@ -1615,14 +1616,15 @@ def _share_html(canonical: str, og_image: str, caption: str, location_name: str,
       {('<div class="row">❤️ <b>' + str(total_reacts) + '</b> reactions</div>') if total_reacts else ''}
     </div>
 
-    <a class="cta" href="https://location-lens-beta.preview.emergentagent.com">OPEN IN pin1</a>
-    <div class="footer">A 24-hour, location-anchored time capsule. <a class="footerLink" href="https://location-lens-beta.preview.emergentagent.com">pin1.app</a></div>
+    <a class="cta" href="{e(app_url)}">OPEN IN pin1</a>
+    <div class="footer">A 24-hour, location-anchored time capsule. <a class="footerLink" href="{e(app_url)}">pin1.app</a></div>
   </div>
 </body>
 </html>"""
 
 def _share_html_vanished() -> str:
-    return """<!doctype html>
+    app_url = os.environ.get('PUBLIC_APP_URL') or os.environ.get('APP_URL') or 'https://pin1.app'
+    return f"""<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -1630,16 +1632,16 @@ def _share_html_vanished() -> str:
 <meta property="og:title" content="pin1 · This moment vanished" />
 <meta property="og:description" content="pin1 posts auto-expire after 24 hours. Open pin1 to capture your own." />
 <style>
-  body { margin: 0; min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: #F8FAFC; color: #0F172A; display: flex; align-items: center; justify-content: center; padding: 24px; }
-  .card { width: 100%; max-width: 420px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 24px; padding: 32px 24px; text-align: center; box-shadow: 0 12px 40px rgba(15, 23, 42, 0.06); }
-  h1 { margin: 8px 0; font-size: 22px; letter-spacing: 0.5px; }
-  p { color: #64748B; line-height: 1.5; }
-  a { display: inline-block; background: #16A34A; color: #FFFFFF; font-weight: 900; letter-spacing: 1px; padding: 12px 24px; border-radius: 999px; text-decoration: none; margin-top: 14px; }
+  body {{ margin: 0; min-height: 100dvh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: #F8FAFC; color: #0F172A; display: flex; align-items: center; justify-content: center; padding: 24px; }}
+  .card {{ width: 100%; max-width: 420px; background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 24px; padding: 32px 24px; text-align: center; box-shadow: 0 12px 40px rgba(15, 23, 42, 0.06); }}
+  h1 {{ margin: 8px 0; font-size: 22px; letter-spacing: 0.5px; }}
+  p {{ color: #64748B; line-height: 1.5; }}
+  a {{ display: inline-block; background: #16A34A; color: #FFFFFF; font-weight: 900; letter-spacing: 1px; padding: 12px 24px; border-radius: 999px; text-decoration: none; margin-top: 14px; }}
 </style></head><body>
 <div class="card">
   <h1>⏳ This moment vanished</h1>
   <p>pin1 posts are a 24-hour time capsule. This one already faded back into the ether.</p>
-  <a href="https://location-lens-beta.preview.emergentagent.com">Open pin1</a>
+  <a href="{app_url}">Open pin1</a>
 </div>
 </body></html>"""
 

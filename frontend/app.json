@@ -14,9 +14,6 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.pin1.app",
-      "config": {
-        "googleMapsApiKey": "AIzaSyD0ZiItUCA_0bfKA3xr0a8vJAE5sLbDrY8"
-      },
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Find bounties and moments near you",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Alert you when bounties are within reach",
@@ -38,11 +35,6 @@
       },
       "package": "com.pin1.app",
       "edgeToEdgeEnabled": true,
-      "config": {
-        "googleMaps": {
-          "apiKey": "AIzaSyC-jQpcok_OEuHvjBOgfB7kGDsl9pBaPAo"
-        }
-      },
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
