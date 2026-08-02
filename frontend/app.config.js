@@ -1,7 +1,7 @@
 // Dynamic Expo config. Reads secrets from environment so they are NOT
-// committed in app.json. At build time (Emergent Publish), env values are
-// injected by the deployer.
-require('dotenv').config();
+// committed in app.json. Expo SDK 54+ auto-loads .env files at build time
+// (@expo/env), so no explicit dotenv require is needed. At deployment,
+// Emergent Publish injects env values.
 
 const base = require('./app.json');
 
