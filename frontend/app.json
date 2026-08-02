@@ -21,6 +21,10 @@
         "NSLocationWhenInUseUsageDescription": "Find bounties and moments near you",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Alert you when bounties are within reach",
         "NSLocationAlwaysUsageDescription": "Alert you when bounties are within reach",
+        "NSCameraUsageDescription": "Take photos and videos to fulfill nearby requests",
+        "NSMicrophoneUsageDescription": "Record audio for videos you send to requests",
+        "NSPhotoLibraryUsageDescription": "Attach photos from your library to requests",
+        "NSPhotoLibraryAddUsageDescription": "Save photos you receive to your library",
         "UIBackgroundModes": [
           "location",
           "fetch"

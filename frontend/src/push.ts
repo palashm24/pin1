@@ -1,8 +1,5 @@
 import { Platform } from 'react-native';
-import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
-import api from './api';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -13,25 +10,13 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function registerPushToken() {
-  if (Platform.OS === 'web') return null;
-  if (!Device.isDevice) return null;
-  try {
-    const { status: existing } = await Notifications.getPermissionsAsync();
-    let status = existing;
-    if (existing !== 'granted') {
-      const r = await Notifications.requestPermissionsAsync();
-      status = r.status;
-    }
-    if (status !== 'granted') return null;
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.easConfig?.projectId;
-    const tokenRes = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
-    const token = tokenRes.data;
-    if (token) await api.post('/user/push-token', { token });
-    return token;
-  } catch (e) {
-    return null;
-  }
+// Remote push notifications are disabled for the initial launch build.
+// They will be re-enabled post-launch via Emergent-managed push (requires
+// google-services.json + APNs .p8 to be uploaded during build generation).
+// Local (on-device) notifications used by triggerLocalBountyAlert continue
+// to work — they do not require a push token.
+export async function registerPushToken(): Promise<string | null> {
+  return null;
 }
 
 // In-memory dedup set so we don't spam the same bounty

@@ -46,7 +46,9 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-SECRET_KEY = os.environ.get('JWT_SECRET', 'pin1-secret-change-me')
+SECRET_KEY = os.environ.get('JWT_SECRET')
+if not SECRET_KEY:
+    raise RuntimeError("JWT_SECRET environment variable is required")
 ALGORITHM = 'HS256'
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -441,14 +443,10 @@ async def logout(authorization: Optional[str] = Header(None)):
     return {"ok": True}
 
 async def send_expo_push(tokens: List[str], title: str, body: str, data: dict = None):
-    if not tokens: return
-    msgs = [{"to": t, "title": title, "body": body, "data": data or {}, "sound": "default"} for t in tokens if t]
-    if not msgs: return
-    try:
-        async with httpx.AsyncClient(timeout=10) as cx:
-            await cx.post("https://exp.host/--/api/v2/push/send", json=msgs)
-    except Exception as e:
-        logging.warning(f"push fail: {e}")
+    # Remote push disabled for initial launch. Will be re-enabled post-launch
+    # via Emergent-managed push (requires google-services.json + APNs .p8 at
+    # build time). Keeping the function signature so callers stay unchanged.
+    return
 
 # ---------- USER ----------
 @api_router.post("/user/location")
