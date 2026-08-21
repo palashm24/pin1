@@ -14,6 +14,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.pin1.app",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Find bounties and moments near you",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Alert you when bounties are within reach",

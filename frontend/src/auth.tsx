@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import api, { setToken, clearToken, getToken } from './api';
 import { registerPushToken } from './push';
 
@@ -32,6 +33,7 @@ type Ctx = {
   signIn: (u: string, p: string) => Promise<void>;
   signUp: (u: string, p: string, countryCode?: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<void>;
   continueAsGuest: () => void;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -198,6 +200,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await exchangeSessionId(sid);
   };
 
+  const signInWithApple = async () => {
+    const cred = await AppleAuthentication.signInAsync({
+      requestedScopes: [
+        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+        AppleAuthentication.AppleAuthenticationScope.EMAIL,
+      ],
+    });
+    if (!cred.identityToken) throw new Error('No identity token from Apple');
+    // Apple returns fullName/email ONLY on the first sign-in — pass them along
+    const fullName = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ') || null;
+    const { data } = await api.post('/auth/apple', {
+      identity_token: cred.identityToken,
+      full_name: fullName,
+      email: cred.email || null,
+    });
+    await setToken(data.token);
+    setUser(data.user);
+    writeGuestFlag(false);
+    setIsGuest(false);
+    registerPushToken().catch(() => {});
+  };
+
   const continueAsGuest = () => {
     writeGuestFlag(true);
     setIsGuest(true);
@@ -214,7 +238,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const mode: AuthMode = loading ? 'loading' : (user ? 'user' : (isGuest ? 'guest' : 'loading'));
 
   return (
-    <AuthCtx.Provider value={{ user, loading, isGuest, mode, signIn, signUp, signInWithGoogle, continueAsGuest, signOut, refresh }}>
+    <AuthCtx.Provider value={{ user, loading, isGuest, mode, signIn, signUp, signInWithGoogle, signInWithApple, continueAsGuest, signOut, refresh }}>
       {children}
     </AuthCtx.Provider>
   );

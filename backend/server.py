@@ -433,6 +433,92 @@ async def google_session(body: GoogleSessionIn):
     user.pop("hashed_password", None); user.pop("_id", None)
     return {"token": session_token, "user": user}
 
+# ---------- Sign in with Apple ----------
+APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys"
+APPLE_AUDIENCES = [a.strip() for a in os.environ.get("APPLE_AUDIENCES", "com.pin1.app,host.exp.Exponent").split(",") if a.strip()]
+_apple_jwk_client = None
+
+class AppleSessionIn(BaseModel):
+    identity_token: str
+    full_name: Optional[str] = None
+    email: Optional[str] = None
+
+@api_router.post("/auth/apple")
+async def apple_session(body: AppleSessionIn):
+    """Verify an Apple identityToken (RS256 vs Apple JWKS) and upsert a user.
+    Apple returns name/email ONLY on the first sign-in, so the client sends
+    them along then; on later logins they are null and we never overwrite."""
+    global _apple_jwk_client
+    import jwt as pyjwt  # PyJWT (module-level `jwt` is python-jose)
+    try:
+        if _apple_jwk_client is None:
+            _apple_jwk_client = pyjwt.PyJWKClient(APPLE_JWKS_URL)
+        signing_key = _apple_jwk_client.get_signing_key_from_jwt(body.identity_token)
+        claims = pyjwt.decode(
+            body.identity_token, signing_key.key, algorithms=["RS256"],
+            audience=APPLE_AUDIENCES, issuer="https://appleid.apple.com",
+        )
+    except Exception:
+        raise HTTPException(401, "Invalid Apple identity token")
+
+    apple_sub = claims.get("sub")
+    if not apple_sub:
+        raise HTTPException(401, "Invalid Apple identity token")
+    email = (body.email or claims.get("email") or "").lower().strip() or None
+    name = (body.full_name or "").strip() or None
+
+    user = await db.users.find_one({"apple_id": apple_sub}, {"_id": 0, "hashed_password": 0})
+    if not user and email:
+        # Link to an existing account with the same email (e.g. earlier Google login)
+        user = await db.users.find_one({"email": email}, {"_id": 0, "hashed_password": 0})
+        if user:
+            await db.users.update_one({"id": user["id"]}, {"$set": {"apple_id": apple_sub}})
+            user["apple_id"] = apple_sub
+    if not user:
+        uid = str(uuid.uuid4())
+        base = ((name or (email.split("@")[0] if email else "")).lower().replace(" ", "_")[:18]) or f"user_{uid[:6]}"
+        candidate = base
+        suffix = 0
+        while await db.users.find_one({"username": candidate}):
+            suffix += 1
+            candidate = f"{base}{suffix}"[:24]
+        user = {
+            "id": uid, "username": candidate,
+            "email": email, "name": name, "picture": None,
+            "apple_id": apple_sub,
+            "auth_provider": "apple",
+            "promo_balance": SIGNUP_PROMO_CREDITS, "cash_balance": 0,
+            "available": True, "lat": None, "lng": None,
+            "rating_avg": 5.0, "rating_count": 0, "tasks_done": 0,
+            "upi_id": None, "strikes": 0,
+            "created_at": now_utc(),
+        }
+        await db.users.insert_one(user)
+        await db.transactions.insert_one({
+            "id": str(uuid.uuid4()), "user_id": uid, "type": "signup_bonus",
+            "amount": SIGNUP_PROMO_CREDITS, "balance_type": "promo", "created_at": now_utc()
+        })
+        user.pop("_id", None)
+    else:
+        # Never overwrite stored name/email with nulls on repeat sign-ins
+        updates = {}
+        if name and not user.get("name"): updates["name"] = name
+        if email and not user.get("email"): updates["email"] = email
+        if updates:
+            await db.users.update_one({"id": user["id"]}, {"$set": updates})
+            user.update(updates)
+
+    session_token = uuid.uuid4().hex + uuid.uuid4().hex
+    expires = datetime.now(timezone.utc) + timedelta(days=SESSION_TTL_DAYS)
+    await db.user_sessions.insert_one({
+        "session_token": session_token,
+        "user_id": user["id"],
+        "expires_at": expires.isoformat(),
+        "created_at": now_utc(),
+    })
+    user.pop("hashed_password", None); user.pop("_id", None)
+    return {"token": session_token, "user": user}
+
 @api_router.post("/auth/logout")
 async def logout(authorization: Optional[str] = Header(None)):
     """Invalidate the session_token if present. JWT-based legacy tokens are

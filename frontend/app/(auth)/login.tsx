@@ -1,20 +1,29 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from 'react-native';
 import { useRouter, Link } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { useAuth } from '../../src/auth';
 import { C } from '../../src/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 export default function Login() {
-  const { signIn, signInWithGoogle, continueAsGuest } = useAuth();
+  const { signIn, signInWithGoogle, signInWithApple, continueAsGuest } = useAuth();
   const router = useRouter();
   const [u, setU] = useState('');
   const [p, setP] = useState('');
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [appleLoading, setAppleLoading] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
+  const [appleAvailable, setAppleAvailable] = useState(false);
+
+  useEffect(() => {
+    if (Platform.OS === 'ios') {
+      AppleAuthentication.isAvailableAsync().then(setAppleAvailable).catch(() => {});
+    }
+  }, []);
 
   const onSubmit = async () => {
     if (!u || !p) { Alert.alert('Missing fields', 'Enter username and password'); return; }
@@ -36,6 +45,18 @@ export default function Login() {
     } catch (e: any) {
       Alert.alert('Google sign-in failed', e?.message || 'Try again');
     } finally { setGoogleLoading(false); }
+  };
+
+  const onApple = async () => {
+    setAppleLoading(true);
+    try {
+      await signInWithApple();
+      router.replace('/(tabs)/map');
+    } catch (e: any) {
+      if (e?.code !== 'ERR_REQUEST_CANCELED') {
+        Alert.alert('Apple sign-in failed', e?.response?.data?.detail || e?.message || 'Try again');
+      }
+    } finally { setAppleLoading(false); }
   };
 
   const onGuest = () => {
@@ -70,6 +91,24 @@ export default function Login() {
                 </>
               )}
             </TouchableOpacity>
+
+            {/* Sign in with Apple (iOS only — App Store requirement 4.8) */}
+            {appleAvailable && (
+              appleLoading ? (
+                <View style={s.appleLoadingBox}>
+                  <ActivityIndicator color="#FFFFFF" />
+                </View>
+              ) : (
+                <AppleAuthentication.AppleAuthenticationButton
+                  testID="apple-signin-button"
+                  buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                  buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+                  cornerRadius={999}
+                  style={s.appleBtn}
+                  onPress={onApple}
+                />
+              )
+            )}
 
             {/* Secondary: Browse as guest */}
             <TouchableOpacity
@@ -152,6 +191,12 @@ const s = StyleSheet.create({
   },
   googleIcon: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 11, backgroundColor: '#FFFFFF' },
   googleText: { color: C.text, fontWeight: '900', letterSpacing: 1, fontSize: 13 },
+
+  appleBtn: { height: 48, marginTop: 12 },
+  appleLoadingBox: {
+    height: 48, marginTop: 12, borderRadius: 999,
+    backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center',
+  },
 
   guestBtn: {
     marginTop: 12,

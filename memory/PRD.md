@@ -70,3 +70,9 @@
 ## Stack
 - Backend: FastAPI, Motor (MongoDB), opencv-python-headless, passlib(bcrypt), python-jose
 - Frontend: Expo Router, react-native-maps (PROVIDER_GOOGLE), expo-camera, expo-screen-capture, expo-location, react-native-reanimated
+
+## Sign in with Apple (June 2026)
+- Added `POST /api/auth/apple`: verifies Apple identityToken via Apple JWKS (PyJWT RS256, audiences from APPLE_AUDIENCES env = com.pin1.app + host.exp.Exponent), upserts user by apple_id (links by email), issues 7-day session in user_sessions.
+- Frontend: expo-apple-authentication installed; native Apple button on login screen (iOS only, gated by isAvailableAsync); signInWithApple in src/auth.tsx; app.json ios.usesAppleSignIn=true.
+- Name/email captured on FIRST Apple sign-in only, never overwritten with nulls.
+- NOTE: full button flow requires a real iPhone build (TestFlight) — cannot be tested in preview/Expo Go web.
