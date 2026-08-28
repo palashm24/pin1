@@ -3,6 +3,7 @@ import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, TextInput, M
 import { useFocusEffect, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as WebBrowser from 'expo-web-browser';
+import { useTranslation } from 'react-i18next';
 import { C } from '../../src/theme';
 import api from '../../src/api';
 import { useAuth } from '../../src/auth';
@@ -27,6 +28,7 @@ type StripePack = { id: 'small' | 'medium' | 'large'; credits: number; amount_ce
 
 export default function Wallet() {
   const { refresh } = useAuth();
+  const { t } = useTranslation();
   const pricing = usePricing();
   const tier = pricing?.tier;
   const useStripe = PAYMENTS_ENABLED && (tier === 'T1' || tier === 'T2');
@@ -175,20 +177,20 @@ export default function Wallet() {
             {/* DUAL BALANCE CARDS */}
             <Animated.View entering={FadeInDown.duration(500)} style={s.dualWrap}>
               <View style={s.balCard}>
-                <View style={s.balHeader}><Ionicons name="gift" size={14} color="#FFFFFF" /><Text style={s.balLabel}>PROMO</Text></View>
+                <View style={s.balHeader}><Ionicons name="gift" size={14} color="#FFFFFF" /><Text style={s.balLabel}>{t('wallet.promo')}</Text></View>
                 <Text style={s.balValue} testID="promo-balance">{bal.promo_balance}</Text>
-                <Text style={s.balSub}>credits · in-app only</Text>
+                <Text style={s.balSub}>{t('wallet.inAppOnly')}</Text>
               </View>
               <View style={[s.balCard, { backgroundColor: C.secondary }]}>
-                <View style={s.balHeader}><Ionicons name="cash" size={14} color="#FFFFFF" /><Text style={s.balLabel}>CASH</Text></View>
+                <View style={s.balHeader}><Ionicons name="cash" size={14} color="#FFFFFF" /><Text style={s.balLabel}>{t('wallet.cash')}</Text></View>
                 <Text style={s.balValue} testID="cash-balance">{cashLabel}</Text>
-                <Text style={s.balSub}>withdrawable</Text>
+                <Text style={s.balSub}>{t('wallet.withdrawable')}</Text>
               </View>
             </Animated.View>
 
             <View style={s.infoBanner}>
               <Ionicons name="information-circle" size={14} color={C.textMuted} />
-              <Text style={s.infoText}>Promo earnings can be re-spent on requests but cannot be withdrawn. Only cash payouts can be sent to your bank.</Text>
+              <Text style={s.infoText}>{t('wallet.info')}</Text>
             </View>
 
             {/* Payments-disabled banner — hides top-up + withdrawal when running with
@@ -199,9 +201,9 @@ export default function Wallet() {
                   <Ionicons name="hourglass" size={22} color={C.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.comingSoonTitle}>Wallet top-ups coming soon</Text>
+                  <Text style={s.comingSoonTitle}>{t('wallet.comingSoonTitle')}</Text>
                   <Text style={s.comingSoonSub}>
-                    Real-money top-ups launch in the next update. For now, earn free promo credits by opening pin1 daily, keeping streaks, publishing spots and getting reactions.
+                    {t('wallet.comingSoonSub')}
                   </Text>
                 </View>
               </View>
@@ -210,7 +212,7 @@ export default function Wallet() {
             {/* TOP UP — Razorpay (T3 / India) */}
             {useRazorpay && (
               <>
-                <Animated.Text entering={FadeInUp.delay(120).duration(500)} style={s.section}>ADD CASH (TOP UP)</Animated.Text>
+                <Animated.Text entering={FadeInUp.delay(120).duration(500)} style={s.section}>{t('wallet.addCash')}</Animated.Text>
                 <Animated.View entering={FadeInUp.delay(160).duration(500)} style={s.pkgs}>
                   {RZP_PACKAGES.map(p => (
                     <TouchableOpacity key={p.id} testID={`topup-package-${p.id}`} style={s.pkg} onPress={() => buyRzp(p.id)} disabled={busy !== null}>
@@ -228,7 +230,7 @@ export default function Wallet() {
             {/* TOP UP — Stripe (T1/T2 global) */}
             {useStripe && stripePacks.length > 0 && (
               <>
-                <Animated.Text entering={FadeInUp.delay(120).duration(500)} style={s.section}>ADD CASH (TOP UP)</Animated.Text>
+                <Animated.Text entering={FadeInUp.delay(120).duration(500)} style={s.section}>{t('wallet.addCash')}</Animated.Text>
                 <Animated.View entering={FadeInUp.delay(160).duration(500)} style={s.pkgs}>
                   {stripePacks.map(p => (
                     <TouchableOpacity key={p.id} testID={`stripe-topup-${p.id}`} style={s.pkg} onPress={() => buyStripe(p.id)} disabled={busy !== null}>
@@ -246,22 +248,22 @@ export default function Wallet() {
             {/* WITHDRAW — India only for now */}
             {useRazorpay && (
               <>
-                <Text style={s.section}>WITHDRAW CASH</Text>
+                <Text style={s.section}>{t('wallet.withdrawCash')}</Text>
                 <View style={s.wdCard}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Ionicons name="card" size={20} color={C.primary} />
                     <View style={{ flex: 1 }}>
-                      <Text style={s.wdTitle}>UPI ID</Text>
-                      <Text style={s.wdSub}>{bal.upi_id || 'Not set'}</Text>
+                      <Text style={s.wdTitle}>{t('wallet.upiId')}</Text>
+                      <Text style={s.wdSub}>{bal.upi_id || t('wallet.notSet')}</Text>
                     </View>
                   </View>
                   <TextInput value={upiInput} onChangeText={setUpiInput} placeholder="yourname@upi" placeholderTextColor={C.textDim} style={s.wdInput} autoCapitalize="none" />
                   <TouchableOpacity style={s.wdSave} onPress={saveUpi}>
-                    <Text style={s.wdSaveText}>SAVE UPI</Text>
+                    <Text style={s.wdSaveText}>{t('wallet.saveUpi')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity testID="open-withdraw" style={[s.btnPrimary, !bal.upi_id && { opacity: 0.5 }]} onPress={() => setWdModal(true)} disabled={!bal.upi_id || bal.cash_balance < 50}>
                     <Ionicons name="arrow-down-circle" size={18} color="#FFFFFF" />
-                    <Text style={s.btnText}>WITHDRAW (MIN ₹50)</Text>
+                    <Text style={s.btnText}>{t('wallet.withdrawMin')}</Text>
                   </TouchableOpacity>
                 </View>
               </>
@@ -269,7 +271,7 @@ export default function Wallet() {
 
             {useStripe && (
               <>
-                <Text style={s.section}>WITHDRAW CASH</Text>
+                <Text style={s.section}>{t('wallet.withdrawCash')}</Text>
                 <View style={s.wdCard}>
                   <Text style={{ color: C.textMuted, fontSize: 12, lineHeight: 18 }}>
                     Withdrawals for {pricing?.country_code} are coming soon. Your cash credits remain spendable inside pin1.
@@ -278,7 +280,7 @@ export default function Wallet() {
               </>
             )}
 
-            <Text style={s.section}>HISTORY</Text>
+            <Text style={s.section}>{t('wallet.history')}</Text>
           </View>
         }
         renderItem={({ item }) => (
@@ -295,23 +297,23 @@ export default function Wallet() {
             </View>
           </View>
         )}
-        ListEmptyComponent={<Text style={{ color: C.textMuted, textAlign: 'center', padding: 24 }}>No transactions</Text>}
+        ListEmptyComponent={<Text style={{ color: C.textMuted, textAlign: 'center', padding: 24 }}>{t('wallet.noTransactions')}</Text>}
         contentContainerStyle={{ padding: 16 }}
       />
 
       <Modal visible={wdModal} animationType="slide" transparent onRequestClose={() => setWdModal(false)}>
         <View style={s.modalWrap}>
           <View style={s.modal}>
-            <Text style={s.modalTitle}>WITHDRAW TO UPI</Text>
-            <Text style={s.modalSub}>To: {bal.upi_id}</Text>
-            <Text style={s.modalSub}>Available: ₹{bal.cash_balance}</Text>
-            <TextInput value={wdAmount} onChangeText={setWdAmount} keyboardType="numeric" placeholder="Amount (min ₹50)" placeholderTextColor={C.textDim} style={s.modalInput} />
+            <Text style={s.modalTitle}>{t('wallet.withdrawToUpi')}</Text>
+            <Text style={s.modalSub}>{t('wallet.to', { upi: bal.upi_id })}</Text>
+            <Text style={s.modalSub}>{t('wallet.available', { n: bal.cash_balance })}</Text>
+            <TextInput value={wdAmount} onChangeText={setWdAmount} keyboardType="numeric" placeholder={t('wallet.amountPlaceholder')} placeholderTextColor={C.textDim} style={s.modalInput} />
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
               <TouchableOpacity style={[s.btnGhost, { flex: 1 }]} onPress={() => setWdModal(false)}>
-                <Text style={s.btnGhostText}>CANCEL</Text>
+                <Text style={s.btnGhostText}>{t('wallet.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity testID="confirm-withdraw" style={[s.btnPrimary, { flex: 2 }]} onPress={withdraw}>
-                <Text style={s.btnText}>WITHDRAW NOW</Text>
+                <Text style={s.btnText}>{t('wallet.withdrawNow')}</Text>
               </TouchableOpacity>
             </View>
           </View>

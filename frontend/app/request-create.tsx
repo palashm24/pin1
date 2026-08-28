@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Keyboard, TouchableWithoutFeedback, Modal } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { C } from '../src/theme';
 import api from '../src/api';
 import { useAuth } from '../src/auth';
@@ -12,6 +13,7 @@ import { REQUEST_TEMPLATES } from '../src/requestTemplates';
 export default function RequestCreate() {
   const { lat, lng } = useLocalSearchParams<{ lat: string; lng: string }>();
   const router = useRouter();
+  const { t: tr } = useTranslation();
   const { refresh, user } = useAuth();
   const [type, setType] = useState<'photo' | 'video'>('photo');
   const [note, setNote] = useState('');
@@ -43,7 +45,7 @@ export default function RequestCreate() {
   const submit = async () => {
     const trimmed = note.trim();
     if (trimmed.length < 5) {
-      Alert.alert('Add a clear note', 'Tell the agent exactly what you want — e.g. "front entrance of Kedarnath temple".');
+      Alert.alert(tr('request.addClearNote'), tr('request.addClearNoteMsg'));
       return;
     }
     setBusy(true);
@@ -55,11 +57,11 @@ export default function RequestCreate() {
       if ((data.candidates_count ?? 0) === 0) {
         setFallback({ rid: data.id });
       } else {
-        Alert.alert('Request dispatched', `${data.candidates_count} nearby agent(s) notified within 100m.`);
+        Alert.alert(tr('request.dispatched'), tr('request.dispatchedMsg', { n: data.candidates_count }));
         router.back();
       }
     } catch (e: any) {
-      Alert.alert('Could not send', e?.response?.data?.detail || 'Try again');
+      Alert.alert(tr('request.couldNotSend'), e?.response?.data?.detail || tr('common.tryAgain'));
     } finally { setBusy(false); }
   };
 
@@ -67,10 +69,10 @@ export default function RequestCreate() {
     if (!fallback) return;
     try {
       const { data } = await api.post('/requests/expand', { request_id: fallback.rid });
-      Alert.alert('Radius expanded', `Searching 500m now · ${data.candidates_count} candidate(s) found.`);
+      Alert.alert(tr('request.radiusExpanded'), tr('request.radiusExpandedMsg', { n: data.candidates_count }));
       setFallback(null); router.back();
     } catch (e: any) {
-      Alert.alert('Failed', e?.response?.data?.detail || 'Try again');
+      Alert.alert(tr('common.failed'), e?.response?.data?.detail || tr('common.tryAgain'));
     }
   };
 
@@ -78,10 +80,10 @@ export default function RequestCreate() {
     if (!fallback) return;
     try {
       await api.post('/requests/bounty', { request_id: fallback.rid });
-      Alert.alert('Bounty live!', 'Your request is now a persistent map landmark for 2 hours. The first nearby user gets pinged.');
+      Alert.alert(tr('request.bountyLive'), tr('request.bountyLiveMsg'));
       setFallback(null); router.back();
     } catch (e: any) {
-      Alert.alert('Failed', e?.response?.data?.detail || 'Try again');
+      Alert.alert(tr('common.failed'), e?.response?.data?.detail || tr('common.tryAgain'));
     }
   };
 
@@ -92,16 +94,16 @@ export default function RequestCreate() {
           <TouchableOpacity onPress={() => router.back()} testID="close-request-create">
             <Ionicons name="close" size={28} color={C.text} />
           </TouchableOpacity>
-          <Text style={s.title}>NEW REQUEST</Text>
+          <Text style={s.title}>{tr('request.title')}</Text>
           <View style={{ width: 28 }} />
         </View>
 
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-          <Text style={s.radiusBadge}>📍 100m radius · auto-expand on no-match</Text>
+          <Text style={s.radiusBadge}>{tr('request.radiusBadge')}</Text>
 
           {/* QUICK ASK — preset request templates. One tap prefills the note + media type. */}
-          <Text style={s.label}>QUICK ASK</Text>
+          <Text style={s.label}>{tr('request.quickAsk')}</Text>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -125,62 +127,62 @@ export default function RequestCreate() {
             })}
           </ScrollView>
 
-          <Text style={[s.label, { marginTop: 22 }]}>MEDIA TYPE</Text>
+          <Text style={[s.label, { marginTop: 22 }]}>{tr('request.mediaType')}</Text>
           <View style={s.row}>
             {(['photo', 'video'] as const).map(t => (
               <TouchableOpacity key={t} testID={`media-type-${t}`} style={[s.typeCard, type === t && s.typeCardActive]} onPress={() => setType(t)}>
                 <Ionicons name={t === 'video' ? 'videocam' : 'camera'} size={28} color={type === t ? C.primary : C.text} />
-                <Text style={[s.typeText, type === t && { color: C.primary }]}>{t.toUpperCase()}</Text>
+                <Text style={[s.typeText, type === t && { color: C.primary }]}>{tr(`request.${t}`)}</Text>
                 <Text style={s.typeCost}>{t === 'photo' ? '5' : '10'}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          <Text style={[s.label, { marginTop: 24 }]}>WHAT EXACTLY DO YOU WANT? *</Text>
+          <Text style={[s.label, { marginTop: 24 }]}>{tr('request.whatDoYouWant')}</Text>
           <TextInput
             testID="request-note-input"
             value={note}
             onChangeText={(v) => { setNote(v); if (activeTemplateId) setActiveTemplateId(null); }}
-            placeholder="e.g. front entrance of Kedarnath temple"
+            placeholder={tr('request.notePlaceholder')}
             placeholderTextColor="#555"
             multiline
             style={s.input}
             maxLength={300}
           />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-            {['Front side', 'Back side', 'Inside view', 'Crowd / queue', 'Sign board'].map(chip => (
+            {[tr('request.chipFront'), tr('request.chipBack'), tr('request.chipInside'), tr('request.chipCrowd'), tr('request.chipSign')].map(chip => (
               <TouchableOpacity key={chip} testID={`note-chip-${chip}`} onPress={() => setNote(n => n ? `${n}, ${chip.toLowerCase()}` : chip)} style={s.chip}>
                 <Text style={s.chipText}>+ {chip}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          <Text style={[s.label, { marginTop: 24 }]}>PAY WITH</Text>
+          <Text style={[s.label, { marginTop: 24 }]}>{tr('request.payWith')}</Text>
           <View style={s.row}>
             <TouchableOpacity testID="fund-auto" style={[s.fundCard, funding === 'auto' && s.fundActive]} onPress={() => setFunding('auto')}>
               <Ionicons name="sparkles" size={20} color={funding === 'auto' ? C.primary : C.text} />
-              <Text style={[s.fundLabel, funding === 'auto' && { color: C.primary }]}>AUTO</Text>
-              <Text style={s.fundSub}>Promo first</Text>
+              <Text style={[s.fundLabel, funding === 'auto' && { color: C.primary }]}>{tr('request.auto')}</Text>
+              <Text style={s.fundSub}>{tr('request.autoSub')}</Text>
             </TouchableOpacity>
             <TouchableOpacity testID="fund-promo" style={[s.fundCard, funding === 'promo' && s.fundActive, promoBal < cost && { opacity: 0.5 }]} onPress={() => setFunding('promo')} disabled={promoBal < cost}>
               <Ionicons name="gift" size={20} color={funding === 'promo' ? C.primary : C.text} />
-              <Text style={[s.fundLabel, funding === 'promo' && { color: C.primary }]}>PROMO</Text>
-              <Text style={s.fundSub}>{promoBal} cr left</Text>
+              <Text style={[s.fundLabel, funding === 'promo' && { color: C.primary }]}>{tr('request.promo')}</Text>
+              <Text style={s.fundSub}>{tr('request.crLeft', { n: promoBal })}</Text>
             </TouchableOpacity>
             <TouchableOpacity testID="fund-cash" style={[s.fundCard, funding === 'cash' && s.fundActive, cashBal < cost && { opacity: 0.5 }]} onPress={() => setFunding('cash')} disabled={cashBal < cost}>
               <Ionicons name="cash" size={20} color={funding === 'cash' ? C.primary : C.text} />
-              <Text style={[s.fundLabel, funding === 'cash' && { color: C.primary }]}>CASH</Text>
-              <Text style={s.fundSub}>₹{cashBal} left</Text>
+              <Text style={[s.fundLabel, funding === 'cash' && { color: C.primary }]}>{tr('request.cashLabel')}</Text>
+              <Text style={s.fundSub}>₹{cashBal}</Text>
             </TouchableOpacity>
           </View>
 
-          <View style={s.summary}><Text style={s.sumLabel}>Cost</Text><Text style={s.sumVal}>-{costLabel}</Text></View>
+          <View style={s.summary}><Text style={s.sumLabel}>{tr('request.cost')}</Text><Text style={s.sumVal}>-{costLabel}</Text></View>
 
           <TouchableOpacity testID="send-request-button" style={s.cta} onPress={submit} disabled={busy}>
-            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.ctaText}>DISPATCH REQUEST</Text>}
+            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.ctaText}>{tr('request.dispatch')}</Text>}
           </TouchableOpacity>
           <Text style={{ color: C.textMuted, fontSize: 11, textAlign: 'center', marginTop: 12 }}>
-            Credits held in escrow · released on rate or auto-released after 12h
+            {tr('request.escrowNote')}
           </Text>
         </ScrollView>
         </TouchableWithoutFeedback>
@@ -191,14 +193,14 @@ export default function RequestCreate() {
         <View style={s.modalWrap}>
           <View style={s.modalCard}>
             <Ionicons name="search-circle" size={48} color={C.primary} style={{ alignSelf: 'center' }} />
-            <Text style={s.modalTitle}>NO AGENTS NEARBY</Text>
-            <Text style={s.modalSub}>We couldn't find anyone active within 100m. What would you like to do?</Text>
+            <Text style={s.modalTitle}>{tr('request.noAgents')}</Text>
+            <Text style={s.modalSub}>{tr('request.noAgentsMsg')}</Text>
 
             <TouchableOpacity testID="expand-radius-btn" style={s.modalBtn} onPress={expandRadius}>
               <Ionicons name="expand" size={22} color={C.primary} />
               <View style={{ flex: 1 }}>
-                <Text style={s.modalBtnTitle}>Expand to 500m</Text>
-                <Text style={s.modalBtnSub}>Notify agents in a wider area now</Text>
+                <Text style={s.modalBtnTitle}>{tr('request.expand500')}</Text>
+                <Text style={s.modalBtnSub}>{tr('request.expand500Sub')}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
             </TouchableOpacity>
@@ -206,14 +208,14 @@ export default function RequestCreate() {
             <TouchableOpacity testID="bounty-btn" style={s.modalBtn} onPress={dropBounty}>
               <Ionicons name="flag" size={22} color={C.gold || '#F59E0B'} />
               <View style={{ flex: 1 }}>
-                <Text style={s.modalBtnTitle}>Drop a Bounty (2h)</Text>
-                <Text style={s.modalBtnSub}>Persistent landmark · alerts first user who walks in</Text>
+                <Text style={s.modalBtnTitle}>{tr('request.dropBounty')}</Text>
+                <Text style={s.modalBtnSub}>{tr('request.dropBountySub')}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
             </TouchableOpacity>
 
             <TouchableOpacity style={s.modalCancel} onPress={() => { setFallback(null); router.back(); }}>
-              <Text style={{ color: C.textMuted, fontWeight: '700' }}>Cancel · keep waiting</Text>
+              <Text style={{ color: C.textMuted, fontWeight: '700' }}>{tr('request.cancelWaiting')}</Text>
             </TouchableOpacity>
           </View>
         </View>

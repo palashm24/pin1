@@ -1,8 +1,10 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { C } from '../../src/theme';
 
 export default function TabsLayout() {
+  const { t } = useTranslation();
   return (
     <Tabs
       screenOptions={{
@@ -19,10 +21,10 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 10, letterSpacing: 1, fontWeight: '700' },
       }}
     >
-      <Tabs.Screen name="map" options={{ title: 'RADAR', tabBarIcon: ({ color, size }) => <Ionicons name="locate" size={size} color={color} /> }} />
-      <Tabs.Screen name="feed" options={{ title: 'TASKS', tabBarIcon: ({ color, size }) => <Ionicons name="flash" size={size} color={color} /> }} />
-      <Tabs.Screen name="wallet" options={{ title: 'WALLET', tabBarIcon: ({ color, size }) => <Ionicons name="wallet" size={size} color={color} /> }} />
-      <Tabs.Screen name="profile" options={{ title: 'PROFILE', tabBarIcon: ({ color, size }) => <Ionicons name="person-circle" size={size} color={color} /> }} />
+      <Tabs.Screen name="map" options={{ title: t('tabs.radar'), tabBarIcon: ({ color, size }) => <Ionicons name="locate" size={size} color={color} /> }} />
+      <Tabs.Screen name="feed" options={{ title: t('tabs.tasks'), tabBarIcon: ({ color, size }) => <Ionicons name="flash" size={size} color={color} /> }} />
+      <Tabs.Screen name="wallet" options={{ title: t('tabs.wallet'), tabBarIcon: ({ color, size }) => <Ionicons name="wallet" size={size} color={color} /> }} />
+      <Tabs.Screen name="profile" options={{ title: t('tabs.profile'), tabBarIcon: ({ color, size }) => <Ionicons name="person-circle" size={size} color={color} /> }} />
     </Tabs>
   );
 }

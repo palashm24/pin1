@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, Pressable } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { C } from '../../src/theme';
 import api from '../../src/api';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +14,7 @@ const MAX_CONCURRENT = 3;
 
 export default function Feed() {
   const router = useRouter();
+  const { t } = useTranslation();
   const [tab, setTab] = useState<'incoming' | 'mine' | 'active'>('incoming');
   const [items, setItems] = useState<Req[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -33,7 +35,7 @@ export default function Feed() {
       await api.post('/requests/accept', { request_id: id });
       router.push(`/task/${id}`);
     } catch (e: any) {
-      Alert.alert('Could not accept', e?.response?.data?.detail || 'Already taken');
+      Alert.alert(t('feed.couldNotAccept'), e?.response?.data?.detail || t('feed.alreadyTaken'));
       load();
     }
   };
@@ -54,15 +56,15 @@ export default function Feed() {
           </View>
           <Text style={s.status}>{item.status.toUpperCase()}</Text>
         </View>
-        <Text style={s.from}>FROM <Text style={{ color: C.text }}>{item.source_username}</Text></Text>
+        <Text style={s.from}>{t('feed.from')} <Text style={{ color: C.text }}>{item.source_username}</Text></Text>
         {item.note ? <Text style={s.note}>"{item.note}"</Text> : null}
         <View style={s.row}>
-          <Text style={s.meta}><Ionicons name="flash" size={11} color={C.primary} /> +{item.reward} credits</Text>
-          <Text style={s.meta}>{Math.floor(age)}s ago</Text>
+          <Text style={s.meta}><Ionicons name="flash" size={11} color={C.primary} /> {t('feed.creditsShort', { n: item.reward })}</Text>
+          <Text style={s.meta}>{t('feed.secondsAgo', { n: Math.floor(age) })}</Text>
         </View>
         {tab === 'incoming' && item.status === 'pending' && (
           <TouchableOpacity testID={`accept-task-button-${item.id}`} style={s.acceptBtn} onPress={() => accept(item.id)}>
-            <Text style={s.acceptText}>ACCEPT TASK</Text>
+            <Text style={s.acceptText}>{t('feed.acceptTask')}</Text>
           </TouchableOpacity>
         )}
       </TouchableOpacity>
@@ -73,12 +75,12 @@ export default function Feed() {
   return (
     <SafeAreaView style={s.container} edges={['top']}>
       <View style={{ padding: 16, paddingBottom: 0 }}>
-        <Text style={s.h1}>TASKS</Text>
+        <Text style={s.h1}>{t('feed.title')}</Text>
       </View>
       <View style={s.tabs}>
-        {(['incoming', 'mine', 'active'] as const).map(t => (
-          <TouchableOpacity key={t} testID={`tab-${t}`} onPress={() => setTab(t)} style={[s.tab, tab === t && s.tabActive]}>
-            <Text style={[s.tabText, tab === t && s.tabTextActive]}>{t.toUpperCase()}</Text>
+        {(['incoming', 'mine', 'active'] as const).map(tb => (
+          <TouchableOpacity key={tb} testID={`tab-${tb}`} onPress={() => setTab(tb)} style={[s.tab, tab === tb && s.tabActive]}>
+            <Text style={[s.tabText, tab === tb && s.tabTextActive]}>{t(`feed.${tb}`)}</Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -91,9 +93,9 @@ export default function Feed() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={C.primary} />}
         ListEmptyComponent={
           tab === 'active' && items.length === 0
-            ? <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>No active tasks. Accept one from INCOMING.</Text>
+            ? <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>{t('feed.noActive')}</Text>
             : tab !== 'active'
-              ? <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>No tasks yet</Text>
+              ? <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>{t('feed.noTasks')}</Text>
               : null
         }
       />
@@ -105,6 +107,7 @@ export default function Feed() {
 // Shows up to 3 concurrent accepted tasks as a swipeable stacked-card UI
 // with a header showing total reward to be earned upon delivery.
 function ActiveStack({ items, onOpen }: { items: Req[]; onOpen: (id: string) => void }) {
+  const { t } = useTranslation();
   const stack = items.slice(0, MAX_CONCURRENT);
   const [topIdx, setTopIdx] = useState(0);
   const intervalRef = useRef<any>(null);
@@ -126,7 +129,7 @@ function ActiveStack({ items, onOpen }: { items: Req[]; onOpen: (id: string) => 
       <View style={stk.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={stk.dot} />
-          <Text style={stk.headerLabel}>CONCURRENT TASKS</Text>
+          <Text style={stk.headerLabel}>{t('feed.concurrent')}</Text>
         </View>
         <View style={stk.headerRight}>
           <Text style={stk.count}>{stack.length}/{MAX_CONCURRENT}</Text>
@@ -174,11 +177,11 @@ function ActiveStack({ items, onOpen }: { items: Req[]; onOpen: (id: string) => 
             </View>
             <Text style={stk.indexLabel}>{topIdx + 1} / {stack.length}</Text>
           </View>
-          <Text style={stk.from} numberOfLines={1}>FROM <Text style={{ color: C.text }}>{top.source_username}</Text></Text>
+          <Text style={stk.from} numberOfLines={1}>{t('feed.from')} <Text style={{ color: C.text }}>{top.source_username}</Text></Text>
           {top.note ? <Text style={stk.note} numberOfLines={2}>"{top.note}"</Text> : null}
           <View style={stk.reward}>
             <Ionicons name="flash" size={14} color={C.primary} />
-            <Text style={stk.rewardText}>+{top.reward} credits on delivery</Text>
+            <Text style={stk.rewardText}>{t('feed.creditsOnDelivery', { n: top.reward })}</Text>
           </View>
           <View style={stk.actions}>
             <TouchableOpacity
@@ -188,10 +191,10 @@ function ActiveStack({ items, onOpen }: { items: Req[]; onOpen: (id: string) => 
               style={[stk.cycleBtn, stack.length < 2 && { opacity: 0.4 }]}
             >
               <Ionicons name="albums-outline" size={14} color={C.text} />
-              <Text style={stk.cycleText}>NEXT</Text>
+              <Text style={stk.cycleText}>{t('feed.next')}</Text>
             </TouchableOpacity>
             <View style={stk.deliverBtn}>
-              <Text style={stk.deliverText}>OPEN TASK</Text>
+              <Text style={stk.deliverText}>{t('feed.openTask')}</Text>
               <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
             </View>
           </View>

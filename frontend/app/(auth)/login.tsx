@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingVi
 import { useRouter, Link } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../src/auth';
 import { C } from '../../src/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +11,7 @@ import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 export default function Login() {
   const { signIn, signInWithGoogle, signInWithApple, continueAsGuest } = useAuth();
+  const { t } = useTranslation();
   const router = useRouter();
   const [u, setU] = useState('');
   const [p, setP] = useState('');
@@ -26,13 +28,13 @@ export default function Login() {
   }, []);
 
   const onSubmit = async () => {
-    if (!u || !p) { Alert.alert('Missing fields', 'Enter username and password'); return; }
+    if (!u || !p) { Alert.alert(t('login.missingFields'), t('login.missingFieldsMsg')); return; }
     setLoading(true);
     try {
       await signIn(u.trim(), p);
       router.replace('/(tabs)/map');
     } catch (e: any) {
-      Alert.alert('Login failed', e?.response?.data?.detail || 'Try again');
+      Alert.alert(t('login.loginFailed'), e?.response?.data?.detail || t('common.tryAgain'));
     } finally { setLoading(false); }
   };
 
@@ -43,7 +45,7 @@ export default function Login() {
       // On mobile we land back here; on web we are redirected away
       router.replace('/(tabs)/map');
     } catch (e: any) {
-      Alert.alert('Google sign-in failed', e?.message || 'Try again');
+      Alert.alert(t('login.googleFailed'), e?.message || t('common.tryAgain'));
     } finally { setGoogleLoading(false); }
   };
 
@@ -54,7 +56,7 @@ export default function Login() {
       router.replace('/(tabs)/map');
     } catch (e: any) {
       if (e?.code !== 'ERR_REQUEST_CANCELED') {
-        Alert.alert('Apple sign-in failed', e?.response?.data?.detail || e?.message || 'Try again');
+        Alert.alert(t('login.appleFailed'), e?.response?.data?.detail || e?.message || t('common.tryAgain'));
       }
     } finally { setAppleLoading(false); }
   };
@@ -69,7 +71,7 @@ export default function Login() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.content}>
           <Animated.Text entering={FadeInDown.duration(500)} style={s.brand} testID="brand-title">pin1</Animated.Text>
-          <Animated.Text entering={FadeInDown.delay(80).duration(500)} style={s.tagline}>SEE WHAT'S HAPPENING. NOW.</Animated.Text>
+          <Animated.Text entering={FadeInDown.delay(80).duration(500)} style={s.tagline}>{t('login.tagline')}</Animated.Text>
 
           <Animated.View entering={FadeInUp.delay(200).duration(500)} style={s.form}>
 
@@ -87,7 +89,7 @@ export default function Login() {
                   <View style={s.googleIcon}>
                     <Text style={{ fontSize: 16, fontWeight: '900', color: '#4285F4' }}>G</Text>
                   </View>
-                  <Text style={s.googleText}>CONTINUE WITH GOOGLE</Text>
+                  <Text style={s.googleText}>{t('login.google')}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -118,21 +120,21 @@ export default function Login() {
               disabled={loading || googleLoading}
             >
               <Ionicons name="eye-outline" size={18} color={C.text} />
-              <Text style={s.guestText}>BROWSE AS GUEST</Text>
+              <Text style={s.guestText}>{t('login.guest')}</Text>
             </TouchableOpacity>
 
             <Text style={s.guestHint}>
-              See what's live around the world. Sign up to request or earn.
+              {t('login.guestHint')}
             </Text>
 
             {/* Divider */}
             <View style={s.dividerRow}>
               <View style={s.dividerLine} />
-              <Text style={s.dividerText}>OR USE USERNAME</Text>
+              <Text style={s.dividerText}>{t('login.orUsername')}</Text>
               <View style={s.dividerLine} />
             </View>
 
-            <Text style={s.label}>USERNAME</Text>
+            <Text style={s.label}>{t('login.username')}</Text>
             <TextInput
               testID="login-username-input"
               value={u}
@@ -143,7 +145,7 @@ export default function Login() {
               placeholderTextColor={C.textDim}
               style={s.input}
             />
-            <Text style={[s.label, { marginTop: 16 }]}>PASSWORD</Text>
+            <Text style={[s.label, { marginTop: 16 }]}>{t('login.password')}</Text>
             <View style={{ position: 'relative' }}>
               <TextInput
                 testID="login-password-input"
@@ -160,11 +162,11 @@ export default function Login() {
             </View>
 
             <TouchableOpacity testID="login-submit-button" style={s.btn} onPress={onSubmit} disabled={loading || googleLoading}>
-              {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.btnText}>SIGN IN</Text>}
+              {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.btnText}>{t('login.signInBtn')}</Text>}
             </TouchableOpacity>
             <Link href="/(auth)/signup" asChild>
               <TouchableOpacity testID="go-to-signup-link" style={{ marginTop: 16, alignItems: 'center' }}>
-                <Text style={{ color: C.textMuted }}>No account? <Text style={{ color: C.primary, fontWeight: '800' }}>Create one</Text></Text>
+                <Text style={{ color: C.textMuted }}>{t('login.noAccount')} <Text style={{ color: C.primary, fontWeight: '800' }}>{t('login.createOne')}</Text></Text>
               </TouchableOpacity>
             </Link>
           </Animated.View>

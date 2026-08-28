@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { View, Text, Switch, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
+import { LANGUAGES } from '../../src/i18n';
 import { C } from '../../src/theme';
 import api from '../../src/api';
 import { useAuth } from '../../src/auth';
@@ -15,27 +17,28 @@ import {
   stopBountyGeofences,
 } from '../../src/backgroundGeofence';
 
-type Item = { icon: string; label: string; href: string; sub?: string; testID?: string };
+type Item = { icon: string; labelKey: string; href: string; subKey?: string; testID?: string };
 
 const SUPPORT: Item[] = [
-  { icon: 'mail-unread-outline', label: 'Inbox', href: '/profile/inbox', testID: 'profile-inbox' },
-  { icon: 'help-circle-outline', label: 'Help Center', href: '/profile/help-center', testID: 'profile-help' },
-  { icon: 'people-circle-outline', label: 'Community Guidelines', href: '/profile/community-guidelines', testID: 'profile-community' },
-  { icon: 'chatbubbles-outline', label: 'Contact Us', href: '/profile/contact', testID: 'profile-contact' },
-  { icon: 'shield-outline', label: 'Privacy Policy', href: '/profile/privacy', testID: 'profile-privacy' },
-  { icon: 'document-text-outline', label: 'Terms of Service', href: '/profile/terms', testID: 'profile-terms' },
-  { icon: 'information-circle-outline', label: 'About', href: '/profile/about', testID: 'profile-about' },
+  { icon: 'mail-unread-outline', labelKey: 'profile.inbox', href: '/profile/inbox', testID: 'profile-inbox' },
+  { icon: 'help-circle-outline', labelKey: 'profile.helpCenter', href: '/profile/help-center', testID: 'profile-help' },
+  { icon: 'people-circle-outline', labelKey: 'profile.communityGuidelines', href: '/profile/community-guidelines', testID: 'profile-community' },
+  { icon: 'chatbubbles-outline', labelKey: 'profile.contactUs', href: '/profile/contact', testID: 'profile-contact' },
+  { icon: 'shield-outline', labelKey: 'profile.privacyPolicy', href: '/profile/privacy', testID: 'profile-privacy' },
+  { icon: 'document-text-outline', labelKey: 'profile.termsOfService', href: '/profile/terms', testID: 'profile-terms' },
+  { icon: 'information-circle-outline', labelKey: 'profile.about', href: '/profile/about', testID: 'profile-about' },
 ];
 
 const SETTINGS: Item[] = [
-  { icon: 'shield-checkmark-outline', label: 'Security', sub: 'Biometric, 2FA, sessions', href: '/profile/security', testID: 'profile-security' },
-  { icon: 'notifications-outline', label: 'Notifications', sub: 'Push & alert preferences', href: '/profile/notifications', testID: 'profile-notifications' },
-  { icon: 'pricetag-outline', label: 'Partner Code', sub: 'Refer friends, earn credits', href: '/profile/partner-code', testID: 'profile-partner' },
-  { icon: 'language-outline', label: 'App Language', sub: 'English', href: '/profile/language', testID: 'profile-language' },
+  { icon: 'shield-checkmark-outline', labelKey: 'profile.security', subKey: 'profile.securitySub', href: '/profile/security', testID: 'profile-security' },
+  { icon: 'notifications-outline', labelKey: 'profile.notifications', subKey: 'profile.notificationsSub', href: '/profile/notifications', testID: 'profile-notifications' },
+  { icon: 'pricetag-outline', labelKey: 'profile.partnerCode', subKey: 'profile.partnerCodeSub', href: '/profile/partner-code', testID: 'profile-partner' },
+  { icon: 'language-outline', labelKey: 'profile.appLanguage', href: '/profile/language', testID: 'profile-language' },
 ];
 
 export default function Profile() {
   const { user, refresh, signOut } = useAuth();
+  const { t, i18n } = useTranslation();
   const router = useRouter();
   const [badge, setBadge] = useState<BadgeData | null>(null);
   const [bgAlerts, setBgAlerts] = useState<'granted' | 'denied' | 'unsupported'>('denied');
@@ -59,7 +62,7 @@ export default function Profile() {
 
   const toggleBgAlerts = async (next: boolean) => {
     if (!isBackgroundGeofencingSupported()) {
-      Alert.alert('Not supported on web', 'Background bounty alerts only work on the iOS / Android build of pin1.');
+      Alert.alert(t('profile.webNotSupported'), t('profile.webNotSupportedMsg'));
       return;
     }
     if (!next) {
@@ -71,18 +74,18 @@ export default function Profile() {
     setBgAlerts(result);
     if (result === 'denied') {
       Alert.alert(
-        'Background location required',
-        'To alert you when you walk past a bounty pin — even with pin1 closed — please enable "Always" location access in Settings.',
+        t('profile.bgRequired'),
+        t('profile.bgRequiredMsg'),
       );
     } else if (result === 'granted') {
-      Alert.alert('Background bounty alerts on', "We'll ping you whenever you walk within 100m of an active bounty.");
+      Alert.alert(t('profile.bgEnabled'), t('profile.bgEnabledMsg'));
     }
   };
 
   const onLogout = () => {
-    Alert.alert('Sign out?', 'You will need to sign in again to receive requests.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'default', onPress: async () => { await signOut(); router.replace('/(auth)/login'); } },
+    Alert.alert(t('profile.signOutTitle'), t('profile.signOutMsg'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('profile.signOutConfirm'), style: 'default', onPress: async () => { await signOut(); router.replace('/(auth)/login'); } },
     ]);
   };
 
@@ -90,13 +93,16 @@ export default function Profile() {
     router.push('/profile/delete-account');
   };
 
+  const currentLangNative = LANGUAGES.find(l => l.code === i18n.language)?.native || 'English';
+
   const renderItem = (item: Item, index: number) => (
-    <Animated.View key={item.label} entering={FadeInDown.delay(40 * index).duration(380)}>
+    <Animated.View key={item.labelKey} entering={FadeInDown.delay(40 * index).duration(380)}>
       <TouchableOpacity testID={item.testID} style={s.item} onPress={() => router.push(item.href as any)} activeOpacity={0.7}>
         <View style={s.iconWrap}><Ionicons name={item.icon as any} size={20} color={C.primary} /></View>
         <View style={{ flex: 1 }}>
-          <Text style={s.itemLabel}>{item.label}</Text>
-          {item.sub && <Text style={s.itemSub}>{item.sub}</Text>}
+          <Text style={s.itemLabel}>{t(item.labelKey)}</Text>
+          {item.subKey ? <Text style={s.itemSub}>{t(item.subKey)}</Text>
+            : item.labelKey === 'profile.appLanguage' ? <Text style={s.itemSub}>{currentLangNative}</Text> : null}
         </View>
         <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
       </TouchableOpacity>
@@ -109,7 +115,7 @@ export default function Profile() {
         <View style={s.header}>
           <View style={s.avatar}><Text style={s.avatarText}>{user?.username?.[0]?.toUpperCase()}</Text></View>
           <Text style={s.username} testID="profile-username">{user?.username}</Text>
-          <Text style={s.id}>ANONYMOUS · ID {user?.id?.slice(0, 8)}</Text>
+          <Text style={s.id}>{t('profile.anonymousId', { id: user?.id?.slice(0, 8) })}</Text>
           <View style={{ marginTop: 8 }}>
             <BadgeChip badge={badge} />
           </View>
@@ -121,16 +127,16 @@ export default function Profile() {
           <View style={s.bento}>
             <View style={s.bentoCard}>
               <Text style={s.bentoNum}>{user?.rating_avg?.toFixed(1) ?? '5.0'}</Text>
-              <Text style={s.bentoLabel}>RATING</Text>
+              <Text style={s.bentoLabel}>{t('profile.rating')}</Text>
               <Ionicons name="star" size={14} color={C.primary} style={{ position: 'absolute', top: 12, right: 12 }} />
             </View>
             <View style={s.bentoCard}>
               <Text style={s.bentoNum}>{user?.tasks_done ?? 0}</Text>
-              <Text style={s.bentoLabel}>TASKS</Text>
+              <Text style={s.bentoLabel}>{t('profile.tasks')}</Text>
             </View>
             <View style={s.bentoCard}>
               <Text style={[s.bentoNum, { color: C.primary }]}>{((user as any)?.promo_balance ?? 0) + ((user as any)?.cash_balance ?? 0)}</Text>
-              <Text style={s.bentoLabel}>CREDITS</Text>
+              <Text style={s.bentoLabel}>{t('profile.credits')}</Text>
             </View>
           </View>
 
@@ -138,8 +144,8 @@ export default function Profile() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
               <View style={s.iconWrap}><Ionicons name="radio-outline" size={20} color={C.primary} /></View>
               <View style={{ flex: 1 }}>
-                <Text style={s.rowTitle}>Receive Requests</Text>
-                <Text style={s.rowSub}>{user?.available ? 'You are visible on radar' : 'Offline · invisible'}</Text>
+                <Text style={s.rowTitle}>{t('profile.receiveRequests')}</Text>
+                <Text style={s.rowSub}>{user?.available ? t('profile.visibleOnRadar') : t('profile.offlineInvisible')}</Text>
               </View>
             </View>
             <Switch
@@ -157,11 +163,11 @@ export default function Profile() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
                 <View style={s.iconWrap}><Ionicons name="navigate-circle-outline" size={20} color={C.primary} /></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={s.rowTitle}>Background Bounty Alerts</Text>
+                  <Text style={s.rowTitle}>{t('profile.bgTitle')}</Text>
                   <Text style={s.rowSub}>
                     {bgAlerts === 'granted'
-                      ? 'Buzz me when I walk near a bounty — even with pin1 closed'
-                      : 'Off · needs "Always" location permission'}
+                      ? t('profile.bgOn')
+                      : t('profile.bgOff')}
                   </Text>
                 </View>
               </View>
@@ -176,27 +182,27 @@ export default function Profile() {
           )}
 
           {/* REWARDS */}
-          <Text style={s.section}>REWARDS</Text>
-          {renderItem({ icon: 'ribbon-outline', label: 'Rewards', sub: 'Tiers, bonuses & streaks', href: '/profile/rewards', testID: 'profile-rewards' }, 0)}
+          <Text style={s.section}>{t('profile.sectionRewards')}</Text>
+          {renderItem({ icon: 'ribbon-outline', labelKey: 'profile.rewards', subKey: 'profile.rewardsSub', href: '/profile/rewards', testID: 'profile-rewards' }, 0)}
 
           {/* SUPPORT */}
-          <Text style={s.section}>SUPPORT</Text>
+          <Text style={s.section}>{t('profile.sectionSupport')}</Text>
           {SUPPORT.map((it, i) => renderItem(it, i))}
 
           {/* SETTINGS */}
-          <Text style={s.section}>SETTINGS</Text>
+          <Text style={s.section}>{t('profile.sectionSettings')}</Text>
           {SETTINGS.map((it, i) => renderItem(it, i))}
 
           {/* SIGN OUT */}
           <TouchableOpacity testID="logout-button" style={s.signOut} onPress={onLogout}>
             <Ionicons name="log-out-outline" size={20} color={C.secondary} />
-            <Text style={{ color: C.secondary, fontWeight: '800', letterSpacing: 1 }}>SIGN OUT</Text>
+            <Text style={{ color: C.secondary, fontWeight: '800', letterSpacing: 1 }}>{t('profile.signOut')}</Text>
           </TouchableOpacity>
 
           {/* DELETE */}
           <TouchableOpacity testID="delete-account-button" style={s.delete} onPress={onDelete}>
             <Ionicons name="trash-outline" size={18} color={C.danger} />
-            <Text style={{ color: C.danger, fontWeight: '800', letterSpacing: 1 }}>DELETE MY ACCOUNT</Text>
+            <Text style={{ color: C.danger, fontWeight: '800', letterSpacing: 1 }}>{t('profile.deleteAccount')}</Text>
           </TouchableOpacity>
 
           <Text style={s.brand}>pin1 · v1.0.0</Text>

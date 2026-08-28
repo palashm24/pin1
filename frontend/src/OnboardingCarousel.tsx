@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useTranslation } from 'react-i18next';
 import { C } from './theme';
 import api from './api';
 import { useAuth } from './auth';
@@ -20,46 +21,23 @@ const CARD_W = Math.min(SCREEN_W - 40, 420);
 type Step = {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   emoji: string;
-  title: string;
-  body: string;
+  titleKey: string;
+  bodyKey: string;
   accent: string;
 };
 
 const STEPS: Step[] = [
-  {
-    icon: 'location',
-    emoji: '📍',
-    title: 'Ask the world what you can\'t see',
-    body: 'Drop a pin anywhere on the map. Someone nearby can snap a photo or a 15-second video and send it back — perfect for checking crowds, weather, queues, sales, or that friend\'s new spot.',
-    accent: '#16A34A',
-  },
-  {
-    icon: 'globe',
-    emoji: '🌍',
-    title: 'A time capsule of the real world',
-    body: 'Every delivered moment can be shared to the Spot Feed for 24 hours. Scroll worldwide, react with emojis, and see what\'s happening in real time — from Tokyo mornings to Rio nights.',
-    accent: '#3B82F6',
-  },
-  {
-    icon: 'megaphone',
-    emoji: '📢',
-    title: 'Free community alerts',
-    body: 'Drop free text pins for your neighborhood: rain, traffic, sales, events. Upvote what\'s useful, downvote spam. Real-time, hyperlocal, zero cost.',
-    accent: '#F59E0B',
-  },
-  {
-    icon: 'gift',
-    emoji: '🎁',
-    title: 'Your welcome bonus is ready',
-    body: 'Earn credits every day you open pin1. Level up your badge as you publish more moments. To get you started, we\'re giving you 20 promo credits right now.',
-    accent: '#A855F7',
-  },
+  { icon: 'location', emoji: '📍', titleKey: 'onboarding.s1Title', bodyKey: 'onboarding.s1Body', accent: '#16A34A' },
+  { icon: 'globe', emoji: '🌍', titleKey: 'onboarding.s2Title', bodyKey: 'onboarding.s2Body', accent: '#3B82F6' },
+  { icon: 'megaphone', emoji: '📢', titleKey: 'onboarding.s3Title', bodyKey: 'onboarding.s3Body', accent: '#F59E0B' },
+  { icon: 'gift', emoji: '🎁', titleKey: 'onboarding.s4Title', bodyKey: 'onboarding.s4Body', accent: '#A855F7' },
 ];
 
 type Props = { onFinished: () => void };
 
 export default function OnboardingCarousel({ onFinished }: Props) {
   const { refresh, user, isGuest } = useAuth();
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -135,7 +113,7 @@ export default function OnboardingCarousel({ onFinished }: Props) {
 
               {/* Skip button */}
               <TouchableOpacity onPress={skip} style={s.skip} testID="onboarding-skip">
-                <Text style={s.skipText}>SKIP</Text>
+                <Text style={s.skipText}>{t('onboarding.skip')}</Text>
               </TouchableOpacity>
 
               {/* Content */}
@@ -143,8 +121,8 @@ export default function OnboardingCarousel({ onFinished }: Props) {
                 <View style={[s.heroCircle, { backgroundColor: step.accent + '20' }]}>
                   <Text style={s.heroEmoji}>{step.emoji}</Text>
                 </View>
-                <Text style={[s.title, { color: step.accent }]}>{step.title}</Text>
-                <Text style={s.body}>{step.body}</Text>
+                <Text style={[s.title, { color: step.accent }]}>{t(step.titleKey)}</Text>
+                <Text style={s.body}>{t(step.bodyKey)}</Text>
               </ScrollView>
 
               {/* Nav row */}
@@ -152,7 +130,7 @@ export default function OnboardingCarousel({ onFinished }: Props) {
                 {index > 0 ? (
                   <TouchableOpacity onPress={back} style={s.navGhost} testID="onboarding-back">
                     <Ionicons name="arrow-back" size={18} color={C.text} />
-                    <Text style={s.navGhostText}>BACK</Text>
+                    <Text style={s.navGhostText}>{t('onboarding.back')}</Text>
                   </TouchableOpacity>
                 ) : <View style={{ flex: 1 }} />}
 
@@ -164,7 +142,7 @@ export default function OnboardingCarousel({ onFinished }: Props) {
                 >
                   {busy ? <ActivityIndicator color="#FFFFFF" /> : (
                     <>
-                      <Text style={s.navPrimaryText}>{isLast ? 'CLAIM 20 CREDITS' : 'NEXT'}</Text>
+                      <Text style={s.navPrimaryText}>{isLast ? t('onboarding.claim') : t('onboarding.next')}</Text>
                       <Ionicons name={isLast ? 'sparkles' : 'arrow-forward'} size={16} color="#FFFFFF" />
                     </>
                   )}
@@ -177,8 +155,8 @@ export default function OnboardingCarousel({ onFinished }: Props) {
               <View style={[s.heroCircle, { backgroundColor: '#DCFCE7' }]}>
                 <Ionicons name="checkmark-circle" size={64} color={C.primary} />
               </View>
-              <Text style={[s.title, { color: C.primary }]}>+20 CREDITS ADDED!</Text>
-              <Text style={s.body}>Your welcome bonus is now in your wallet. Time to drop your first pin.</Text>
+              <Text style={[s.title, { color: C.primary }]}>{t('onboarding.claimedTitle')}</Text>
+              <Text style={s.body}>{t('onboarding.claimedBody')}</Text>
             </View>
           )}
         </View>

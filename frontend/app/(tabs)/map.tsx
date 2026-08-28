@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Alert, TextInput, FlatList, A
 import * as Location from 'expo-location';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../src/auth';
 import { C } from '../../src/theme';
 import api from '../../src/api';
@@ -31,6 +32,7 @@ type PlaceResult = { display_name: string; lat: string; lon: string };
 
 export default function MapScreen() {
   const { user, refresh, isGuest } = useAuth();
+  const { t } = useTranslation();
   const router = useRouter();
   const [region, setRegion] = useState({ latitude: 19.076, longitude: 72.8777, latitudeDelta: 0.003, longitudeDelta: 0.003 });
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
@@ -142,16 +144,16 @@ export default function MapScreen() {
   const onRequest = () => {
     if (isGuest || !user) {
       Alert.alert(
-        'Sign up to request',
-        'You\'re browsing as a guest. Create a free account to request live photos and earn credits.',
+        t('map.signupToRequest'),
+        t('map.signupToRequestMsg'),
         [
-          { text: 'Maybe later', style: 'cancel' },
-          { text: 'Sign up', onPress: () => router.replace('/(auth)/login') },
+          { text: t('map.maybeLater'), style: 'cancel' },
+          { text: t('map.signUp'), onPress: () => router.replace('/(auth)/login') },
         ],
       );
       return;
     }
-    if (!pin) { Alert.alert('Pick a spot', 'Tap on map to place pin'); return; }
+    if (!pin) { Alert.alert(t('map.pickSpot'), t('map.pickSpotMsg')); return; }
     router.push({ pathname: '/request-create', params: { lat: String(pin.lat), lng: String(pin.lng) } });
   };
 
@@ -159,7 +161,7 @@ export default function MapScreen() {
     <SafeAreaView style={s.container} edges={['top']}>
       <View style={s.header}>
         <View>
-          <Text style={s.label}>{isGuest ? 'GUEST · BROWSING' : 'RADAR · ACTIVE'}</Text>
+          <Text style={s.label}>{isGuest ? t('map.guestBrowsing') : t('map.radarActive')}</Text>
           <Text style={s.username} testID="map-username">{user?.username || 'guest'}</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -169,7 +171,7 @@ export default function MapScreen() {
             style={s.alertsPill}
           >
             <Ionicons name="megaphone" size={14} color={C.primary} />
-            <Text style={s.alertsPillText}>ALERTS</Text>
+            <Text style={s.alertsPillText}>{t('map.alerts')}</Text>
             {alerts.length > 0 && (
               <View style={s.alertsBadge}>
                 <Text style={s.alertsBadgeText}>{alerts.length}</Text>
@@ -199,6 +201,42 @@ export default function MapScreen() {
           showsUser={permGranted}
         />
 
+        {/* Search bar — positioned relative to the MAP area (not the screen),
+            so it always sits below the header regardless of notch/inset size */}
+        <View style={s.searchBar}>
+          <Ionicons name="search" size={18} color={C.textMuted} />
+          <TextInput
+            testID="map-search-input"
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('map.searchPlaceholder')}
+            placeholderTextColor={C.textDim}
+            style={s.searchInput}
+            returnKeyType="search"
+          />
+          {searching && <ActivityIndicator color={C.primary} size="small" />}
+          {!searching && query.length > 0 && (
+            <TouchableOpacity onPress={() => { setQuery(''); setResults([]); }}>
+              <Ionicons name="close-circle" size={18} color={C.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
+        {results.length > 0 && (
+          <View style={s.results}>
+            <FlatList
+              data={results}
+              keyExtractor={(r, i) => `${r.lat}-${r.lon}-${i}`}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => (
+                <TouchableOpacity testID={`place-result-${item.lat}`} style={s.resultRow} onPress={() => pickPlace(item)}>
+                  <Ionicons name="location" size={16} color={C.primary} />
+                  <Text style={s.resultText} numberOfLines={2}>{item.display_name}</Text>
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        )}
+
         {/* Spot Feed bottom sheet — lives on the map */}
         <SpotSheet
           containerHeight={mapHeight}
@@ -217,45 +255,11 @@ export default function MapScreen() {
         />
       </View>
 
-      <View style={s.searchBar}>
-        <Ionicons name="search" size={18} color={C.textMuted} />
-        <TextInput
-          testID="map-search-input"
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search a place (e.g. Kedarnath temple)"
-          placeholderTextColor={C.textDim}
-          style={s.searchInput}
-          returnKeyType="search"
-        />
-        {searching && <ActivityIndicator color={C.primary} size="small" />}
-        {!searching && query.length > 0 && (
-          <TouchableOpacity onPress={() => { setQuery(''); setResults([]); }}>
-            <Ionicons name="close-circle" size={18} color={C.textMuted} />
-          </TouchableOpacity>
-        )}
-      </View>
-      {results.length > 0 && (
-        <View style={s.results}>
-          <FlatList
-            data={results}
-            keyExtractor={(r, i) => `${r.lat}-${r.lon}-${i}`}
-            keyboardShouldPersistTaps="handled"
-            renderItem={({ item }) => (
-              <TouchableOpacity testID={`place-result-${item.lat}`} style={s.resultRow} onPress={() => pickPlace(item)}>
-                <Ionicons name="location" size={16} color={C.primary} />
-                <Text style={s.resultText} numberOfLines={2}>{item.display_name}</Text>
-              </TouchableOpacity>
-            )}
-          />
-        </View>
-      )}
-
       <View style={s.footer}>
-        <Text style={s.hint}>{pin ? 'Tap map to move pin · 100m radius' : 'Tap anywhere on map'}</Text>
+        <Text style={s.hint}>{pin ? t('map.hintMove') : t('map.hintTap')}</Text>
         <TouchableOpacity testID="request-cta-button" style={s.cta} onPress={onRequest}>
           <Ionicons name="camera" size={20} color="#FFFFFF" />
-          <Text style={s.ctaText}>REQUEST LIVE CAPTURE</Text>
+          <Text style={s.ctaText}>{t('map.requestCta')}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

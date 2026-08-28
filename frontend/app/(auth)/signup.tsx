@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from 'react-native';
 import { useRouter, Link } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../src/auth';
 import { C } from '../../src/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +11,7 @@ import api from '../../src/api';
 
 export default function Signup() {
   const { signUp } = useAuth();
+  const { t } = useTranslation();
   const router = useRouter();
   const [u, setU] = useState('');
   const [p, setP] = useState('');
@@ -42,14 +44,14 @@ export default function Signup() {
   }, [country]);
 
   const onSubmit = async () => {
-    if (u.length < 3) { Alert.alert('Username too short', 'At least 3 characters'); return; }
-    if (p.length < 6) { Alert.alert('Password too short', 'At least 6 characters'); return; }
+    if (u.length < 3) { Alert.alert(t('signup.usernameShort'), t('signup.usernameShortMsg')); return; }
+    if (p.length < 6) { Alert.alert(t('signup.passwordShort'), t('signup.passwordShortMsg')); return; }
     setLoading(true);
     try {
       await signUp(u.trim(), p, country);
       router.replace('/(tabs)/map');
     } catch (e: any) {
-      Alert.alert('Signup failed', e?.response?.data?.detail || 'Try again');
+      Alert.alert(t('signup.signupFailed'), e?.response?.data?.detail || t('common.tryAgain'));
     } finally { setLoading(false); }
   };
 
@@ -57,56 +59,56 @@ export default function Signup() {
     // Simple inline picker — covers the markets we support; "Other" falls back to IN
     const options = ['US', 'GB', 'CA', 'AU', 'DE', 'FR', 'AE', 'SG', 'JP', 'KR', 'BR', 'MX', 'PH', 'TH', 'ID', 'IN', 'PK', 'BD', 'NG', 'KE'];
     Alert.alert(
-      'Select your country',
-      'Pricing & withdrawals work in your country\'s currency.',
-      options.map(cc => ({ text: `${flagEmoji(cc)}  ${cc}`, onPress: () => setCountry(cc) })).concat([{ text: 'Cancel', onPress: () => {} }] as any),
+      t('signup.selectCountry'),
+      t('signup.selectCountryMsg'),
+      options.map(cc => ({ text: `${flagEmoji(cc)}  ${cc}`, onPress: () => setCountry(cc) })).concat([{ text: t('common.cancel'), onPress: () => {} }] as any),
     );
   };
 
   const bonusLabel = useMemo(() => {
     if (!tierInfo) return '+100 CREDITS';
-    return `+${formatPrice(tierInfo.signup_bonus, { tier: tierInfo.tier as any, country_code: country, currency: tierInfo.symbol === '$' ? 'USD' : 'INR', symbol: tierInfo.symbol, credit_value: tierInfo.credit_value, photo_cost: 0, photo_reward: 0, video_cost: 0, video_reward: 0, min_topup_credits: 0, signup_bonus: 0, reaction_bonus: 0, bounty_ladder: [] })} WELCOME`;
-  }, [tierInfo, country]);
+    return `+${formatPrice(tierInfo.signup_bonus, { tier: tierInfo.tier as any, country_code: country, currency: tierInfo.symbol === '$' ? 'USD' : 'INR', symbol: tierInfo.symbol, credit_value: tierInfo.credit_value, photo_cost: 0, photo_reward: 0, video_cost: 0, video_reward: 0, min_topup_credits: 0, signup_bonus: 0, reaction_bonus: 0, bounty_ladder: [] })} ${t('signup.welcome')}`;
+  }, [tierInfo, country, t]);
 
   return (
     <SafeAreaView style={s.container}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
         <View style={s.content}>
-          <Text style={s.brand}>CREATE</Text>
-          <Text style={s.tagline}>PICK A CALLSIGN. STAY ANONYMOUS.</Text>
+          <Text style={s.brand}>{t('signup.brand')}</Text>
+          <Text style={s.tagline}>{t('signup.tagline')}</Text>
 
           {/* Country chip */}
           <TouchableOpacity testID="signup-country-chip" onPress={onChangeCountry} style={s.countryChip}>
             <Text style={{ fontSize: 18 }}>{flagEmoji(country)}</Text>
             <View style={{ flex: 1, marginLeft: 10 }}>
-              <Text style={s.countryLabel}>COUNTRY</Text>
+              <Text style={s.countryLabel}>{t('signup.country')}</Text>
               <Text style={s.countryValue}>{country} · {tierInfo?.tier || 'T3'}</Text>
             </View>
-            <Text style={s.countryChange}>Change ›</Text>
+            <Text style={s.countryChange}>{t('signup.change')}</Text>
           </TouchableOpacity>
 
           <View style={s.bonus}>
             <Text style={{ color: C.primary, fontSize: 12, letterSpacing: 1.5, fontWeight: '800' }}>{bonusLabel}</Text>
-            <Text style={{ color: C.textMuted, fontSize: 11, marginTop: 4 }}>Welcome bonus on signup</Text>
+            <Text style={{ color: C.textMuted, fontSize: 11, marginTop: 4 }}>{t('signup.welcomeBonusSub')}</Text>
           </View>
 
           <View style={s.form}>
-            <Text style={s.label}>USERNAME</Text>
-            <TextInput testID="signup-username-input" value={u} onChangeText={setU} autoCapitalize="none" placeholder="callsign" placeholderTextColor="#555" style={s.input} />
-            <Text style={[s.label, { marginTop: 20 }]}>PASSWORD</Text>
-            <TextInput testID="signup-password-input" value={p} onChangeText={setP} secureTextEntry placeholder="min 6 chars" placeholderTextColor="#555" style={s.input} />
+            <Text style={s.label}>{t('signup.username')}</Text>
+            <TextInput testID="signup-username-input" value={u} onChangeText={setU} autoCapitalize="none" placeholder={t('signup.usernamePlaceholder')} placeholderTextColor="#555" style={s.input} />
+            <Text style={[s.label, { marginTop: 20 }]}>{t('signup.password')}</Text>
+            <TextInput testID="signup-password-input" value={p} onChangeText={setP} secureTextEntry placeholder={t('signup.passwordPlaceholder')} placeholderTextColor="#555" style={s.input} />
             <TouchableOpacity testID="signup-submit-button" style={s.btn} onPress={onSubmit} disabled={loading}>
-              {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.btnText}>CREATE ACCOUNT</Text>}
+              {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.btnText}>{t('signup.createAccount')}</Text>}
             </TouchableOpacity>
             <Text style={s.legalDisclaimer}>
-              By creating an account you agree to our{' '}
-              <Link href="/profile/terms" asChild><Text style={s.legalLink}>Terms of Service</Text></Link>
-              {' '}and{' '}
-              <Link href="/profile/privacy" asChild><Text style={s.legalLink}>Privacy Policy</Text></Link>.
+              {t('signup.agreePrefix')}{' '}
+              <Link href="/profile/terms" asChild><Text style={s.legalLink}>{t('signup.terms')}</Text></Link>
+              {' '}{t('signup.and')}{' '}
+              <Link href="/profile/privacy" asChild><Text style={s.legalLink}>{t('signup.privacy')}</Text></Link>.
             </Text>
             <Link href="/(auth)/login" asChild>
               <TouchableOpacity testID="go-to-login-link" style={{ marginTop: 20, alignItems: 'center' }}>
-                <Text style={{ color: C.textMuted }}>Have one? <Text style={{ color: C.primary }}>Sign in</Text></Text>
+                <Text style={{ color: C.textMuted }}>{t('signup.haveOne')} <Text style={{ color: C.primary }}>{t('signup.signIn')}</Text></Text>
               </TouchableOpacity>
             </Link>
           </View>

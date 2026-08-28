@@ -1,35 +1,31 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import ScreenHeader from '../../src/ScreenHeader';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/theme';
-
-const LANGS = [
-  { code: 'en', name: 'English', native: 'English' },
-  { code: 'hi', name: 'Hindi', native: 'हिन्दी' },
-  { code: 'bn', name: 'Bengali', native: 'বাংলা' },
-  { code: 'ta', name: 'Tamil', native: 'தமிழ்' },
-  { code: 'te', name: 'Telugu', native: 'తెలుగు' },
-  { code: 'mr', name: 'Marathi', native: 'मराठी' },
-  { code: 'gu', name: 'Gujarati', native: 'ગુજરાતી' },
-  { code: 'kn', name: 'Kannada', native: 'ಕನ್ನಡ' },
-  { code: 'ml', name: 'Malayalam', native: 'മലയാളം' },
-  { code: 'pa', name: 'Punjabi', native: 'ਪੰਜਾਬੀ' },
-];
+import { LANGUAGES, setAppLanguage } from '../../src/i18n';
 
 export default function Language() {
-  const [selected, setSelected] = useState('en');
+  const { t, i18n } = useTranslation();
+  const [selected, setSelected] = useState(i18n.language);
+
+  const pick = async (code: string) => {
+    setSelected(code);
+    await setAppLanguage(code);
+  };
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['bottom']}>
 
-      <ScreenHeader title="App Language" />
+      <ScreenHeader title={t('language.title')} />
       <ScrollView style={s.container} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-        <Text style={s.section}>SELECT YOUR LANGUAGE</Text>
-        {LANGS.map(l => (
-          <TouchableOpacity key={l.code} style={[s.row, selected === l.code && s.rowActive]} onPress={() => setSelected(l.code)}>
+        <Text style={s.section}>{t('language.select')}</Text>
+        {LANGUAGES.map(l => (
+          <TouchableOpacity key={l.code} testID={`lang-${l.code}`} style={[s.row, selected === l.code && s.rowActive]} onPress={() => pick(l.code)}>
             <View style={[s.flag, selected === l.code && { backgroundColor: C.primary }]}>
-              <Text style={[s.flagText, selected === l.code && { color: '#FFFFFF' }]}>{l.code.toUpperCase()}</Text>
+              <Text style={[s.flagText, selected === l.code && { color: '#FFFFFF' }]}>{l.code.slice(0, 2).toUpperCase()}</Text>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={s.name}>{l.name}</Text>
@@ -39,7 +35,7 @@ export default function Language() {
           </TouchableOpacity>
         ))}
         <Text style={{ color: C.textDim, fontSize: 11, marginTop: 12, textAlign: 'center' }}>
-          More languages coming soon
+          {t('language.note')}
         </Text>
       </ScrollView>
     </SafeAreaView>
