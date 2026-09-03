@@ -708,7 +708,9 @@ async def my_requests(user=Depends(get_current_user)):
 
 @api_router.get("/requests/active")
 async def active_requests(user=Depends(get_current_user)):
-    cursor = db.requests.find({"accepted_by": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(50)
+    cursor = db.requests.find(
+        {"accepted_by": user["id"], "status": "accepted"}, {"_id": 0}
+    ).sort("created_at", -1).limit(50)
     return await cursor.to_list(50)
 
 @api_router.get("/requests/{rid}")
