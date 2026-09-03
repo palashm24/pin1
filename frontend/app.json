@@ -23,10 +23,6 @@
         "NSMicrophoneUsageDescription": "Record audio for videos you send to requests",
         "NSPhotoLibraryUsageDescription": "Attach photos from your library to requests",
         "NSPhotoLibraryAddUsageDescription": "Save photos you receive to your library",
-        "UIBackgroundModes": [
-          "location",
-          "fetch"
-        ],
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -59,7 +55,7 @@
         "expo-location",
         {
           "locationAlwaysAndWhenInUsePermission": "Alert you when bounties are within reach",
-          "isIosBackgroundLocationEnabled": true,
+          "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
         }
