@@ -126,7 +126,12 @@ export default function MapScreen() {
   useEffect(() => {
     requestLocation();
     return () => { watchSubRef.current?.remove(); };
-  }, [requestLocation]);
+    // Re-fetch fresh location whenever the logged-in identity changes (e.g.
+    // sign out of one account and sign in as another in the same app session).
+    // Without this, a screen that stays mounted/frozen across the auth switch
+    // would keep serving the PREVIOUS user's stale position, and the new
+    // user's server-side lat/lng would never update until they physically move.
+  }, [requestLocation, user?.id, isGuest]);
 
   // Local geofence: whenever myPos or bounties change, alert for any bounty within 100m.
   useEffect(() => {
