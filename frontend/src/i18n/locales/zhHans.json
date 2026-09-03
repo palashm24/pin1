@@ -66,7 +66,9 @@
     "maybeLater": "以后再说",
     "signUp": "注册",
     "pickSpot": "选择地点",
-    "pickSpotMsg": "点击地图放置图钉"
+    "pickSpotMsg": "点击地图放置图钉",
+    "locationBanner": "需要位置权限才能显示附近的请求。",
+    "openSettings": "打开设置"
   },
   "feed": {
     "title": "任务",

@@ -1,6 +1,15 @@
 {
-  "tabs": { "radar": "RADAR", "tasks": "TAREAS", "wallet": "BILLETERA", "profile": "PERFIL" },
-  "common": { "cancel": "Cancelar", "tryAgain": "Inténtalo de nuevo", "failed": "Error" },
+  "tabs": {
+    "radar": "RADAR",
+    "tasks": "TAREAS",
+    "wallet": "BILLETERA",
+    "profile": "PERFIL"
+  },
+  "common": {
+    "cancel": "Cancelar",
+    "tryAgain": "Inténtalo de nuevo",
+    "failed": "Error"
+  },
   "login": {
     "tagline": "MIRA LO QUE ESTÁ PASANDO. AHORA.",
     "google": "CONTINUAR CON GOOGLE",
@@ -57,7 +66,9 @@
     "maybeLater": "Quizás luego",
     "signUp": "Registrarse",
     "pickSpot": "Elige un punto",
-    "pickSpotMsg": "Toca el mapa para colocar el pin"
+    "pickSpotMsg": "Toca el mapa para colocar el pin",
+    "locationBanner": "Se necesita acceso a la ubicación para mostrar solicitudes cercanas.",
+    "openSettings": "Abrir configuración"
   },
   "feed": {
     "title": "TAREAS",

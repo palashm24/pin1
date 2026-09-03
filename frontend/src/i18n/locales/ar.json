@@ -1,6 +1,15 @@
 {
-  "tabs": { "radar": "الرادار", "tasks": "المهام", "wallet": "المحفظة", "profile": "الملف الشخصي" },
-  "common": { "cancel": "إلغاء", "tryAgain": "حاول مرة أخرى", "failed": "فشل" },
+  "tabs": {
+    "radar": "الرادار",
+    "tasks": "المهام",
+    "wallet": "المحفظة",
+    "profile": "الملف الشخصي"
+  },
+  "common": {
+    "cancel": "إلغاء",
+    "tryAgain": "حاول مرة أخرى",
+    "failed": "فشل"
+  },
   "login": {
     "tagline": "شاهد ما يحدث. الآن.",
     "google": "المتابعة عبر GOOGLE",
@@ -57,7 +66,9 @@
     "maybeLater": "لاحقًا",
     "signUp": "التسجيل",
     "pickSpot": "اختر موقعًا",
-    "pickSpotMsg": "انقر على الخريطة لوضع الدبوس"
+    "pickSpotMsg": "انقر على الخريطة لوضع الدبوس",
+    "locationBanner": "يلزم الوصول إلى الموقع لإظهار الطلبات القريبة.",
+    "openSettings": "فتح الإعدادات"
   },
   "feed": {
     "title": "المهام",

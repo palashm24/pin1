@@ -1,6 +1,15 @@
 {
-  "tabs": { "radar": "RADAR", "tasks": "AUFGABEN", "wallet": "WALLET", "profile": "PROFIL" },
-  "common": { "cancel": "Abbrechen", "tryAgain": "Erneut versuchen", "failed": "Fehlgeschlagen" },
+  "tabs": {
+    "radar": "RADAR",
+    "tasks": "AUFGABEN",
+    "wallet": "WALLET",
+    "profile": "PROFIL"
+  },
+  "common": {
+    "cancel": "Abbrechen",
+    "tryAgain": "Erneut versuchen",
+    "failed": "Fehlgeschlagen"
+  },
   "login": {
     "tagline": "SIEH, WAS GERADE PASSIERT. JETZT.",
     "google": "MIT GOOGLE FORTFAHREN",
@@ -57,7 +66,9 @@
     "maybeLater": "Vielleicht später",
     "signUp": "Registrieren",
     "pickSpot": "Wähle einen Ort",
-    "pickSpotMsg": "Tippe auf die Karte, um einen Pin zu setzen"
+    "pickSpotMsg": "Tippe auf die Karte, um einen Pin zu setzen",
+    "locationBanner": "Standortzugriff wird benötigt, um Anfragen in der Nähe anzuzeigen.",
+    "openSettings": "Einstellungen öffnen"
   },
   "feed": {
     "title": "AUFGABEN",

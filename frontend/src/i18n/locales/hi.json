@@ -1,6 +1,15 @@
 {
-  "tabs": { "radar": "रडार", "tasks": "कार्य", "wallet": "वॉलेट", "profile": "प्रोफ़ाइल" },
-  "common": { "cancel": "रद्द करें", "tryAgain": "फिर कोशिश करें", "failed": "विफल" },
+  "tabs": {
+    "radar": "रडार",
+    "tasks": "कार्य",
+    "wallet": "वॉलेट",
+    "profile": "प्रोफ़ाइल"
+  },
+  "common": {
+    "cancel": "रद्द करें",
+    "tryAgain": "फिर कोशिश करें",
+    "failed": "विफल"
+  },
   "login": {
     "tagline": "देखें क्या हो रहा है। अभी।",
     "google": "GOOGLE से जारी रखें",
@@ -57,7 +66,9 @@
     "maybeLater": "बाद में",
     "signUp": "साइन अप करें",
     "pickSpot": "जगह चुनें",
-    "pickSpotMsg": "पिन लगाने के लिए नक्शे पर टैप करें"
+    "pickSpotMsg": "पिन लगाने के लिए नक्शे पर टैप करें",
+    "locationBanner": "आस-पास के रिक्वेस्ट दिखाने के लिलिए लोकेशन एक्सेस ज़रूरी है।",
+    "openSettings": "सेटिंग्स ख़ोलें"
   },
   "feed": {
     "title": "कार्य",

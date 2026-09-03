@@ -1,6 +1,15 @@
 {
-  "tabs": { "radar": "RADAR", "tasks": "COMPITI", "wallet": "PORTAFOGLIO", "profile": "PROFILO" },
-  "common": { "cancel": "Annulla", "tryAgain": "Riprova", "failed": "Errore" },
+  "tabs": {
+    "radar": "RADAR",
+    "tasks": "COMPITI",
+    "wallet": "PORTAFOGLIO",
+    "profile": "PROFILO"
+  },
+  "common": {
+    "cancel": "Annulla",
+    "tryAgain": "Riprova",
+    "failed": "Errore"
+  },
   "login": {
     "tagline": "GUARDA COSA STA SUCCEDENDO. ORA.",
     "google": "CONTINUA CON GOOGLE",
@@ -57,7 +66,9 @@
     "maybeLater": "Forse più tardi",
     "signUp": "Registrati",
     "pickSpot": "Scegli un punto",
-    "pickSpotMsg": "Tocca la mappa per posizionare il pin"
+    "pickSpotMsg": "Tocca la mappa per posizionare il pin",
+    "locationBanner": "È necessario l'accesso alla posizione per mostrare le richieste vicine.",
+    "openSettings": "Apri impostazioni"
   },
   "feed": {
     "title": "COMPITI",

@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, TextInput, FlatList, ActivityIndicator } from 'react-native';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, TextInput, FlatList, ActivityIndicator, Linking } from 'react-native';
 import * as Location from 'expo-location';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -74,36 +74,59 @@ export default function MapScreen() {
 
   // Track latest known device position separately from the draggable pin
   const [myPos, setMyPos] = useState<{ lat: number; lng: number } | null>(null);
+  const [locState, setLocState] = useState<'checking' | 'granted' | 'denied' | 'blocked'>('checking');
+  const watchSubRef = useRef<Location.LocationSubscription | null>(null);
+
+  const startWatching = useCallback(async () => {
+    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    setRegion({ latitude: p.lat, longitude: p.lng, latitudeDelta: 0.003, longitudeDelta: 0.003 });
+    setPin(p);
+    setMyPos(p);
+    await api.post('/user/location', p);
+
+    // Foreground geofence watcher: each significant movement pings backend
+    // (triggers server-side push) and the effect below also checks local
+    // proximity for in-app notifications.
+    watchSubRef.current = await Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.Balanced, distanceInterval: 25, timeInterval: 15000 },
+      (loc) => {
+        const np = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+        setMyPos(np);
+        api.post('/user/location', np).catch(() => {});
+      }
+    );
+  }, []);
+
+  // Checks current permission state first (never blind-requests), then only
+  // prompts the OS dialog if the user hasn't been asked / denied before.
+  // Handles denied (can retry) vs permanently blocked (must use Settings)
+  // per the app's permission-handling contract.
+  const requestLocation = useCallback(async () => {
+    setLocState('checking');
+    try {
+      let { status, canAskAgain } = await Location.getForegroundPermissionsAsync();
+      if (status !== 'granted' && canAskAgain) {
+        const res = await Location.requestForegroundPermissionsAsync();
+        status = res.status;
+        canAskAgain = res.canAskAgain;
+      }
+      if (status === 'granted') {
+        setPermGranted(true);
+        setLocState('granted');
+        await startWatching();
+      } else {
+        setLocState(canAskAgain ? 'denied' : 'blocked');
+      }
+    } catch {
+      setLocState('denied');
+    }
+  }, [startWatching]);
 
   useEffect(() => {
-    let sub: Location.LocationSubscription | null = null;
-    (async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted') return;
-        setPermGranted(true);
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setRegion({ latitude: p.lat, longitude: p.lng, latitudeDelta: 0.003, longitudeDelta: 0.003 });
-        setPin(p);
-        setMyPos(p);
-        await api.post('/user/location', p);
-
-        // Foreground geofence watcher: each significant movement pings backend
-        // (triggers server-side push) and the effect below also checks local
-        // proximity for in-app notifications.
-        sub = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.Balanced, distanceInterval: 25, timeInterval: 15000 },
-          (loc) => {
-            const np = { lat: loc.coords.latitude, lng: loc.coords.longitude };
-            setMyPos(np);
-            api.post('/user/location', np).catch(() => {});
-          }
-        );
-      } catch {}
-    })();
-    return () => { sub?.remove(); };
-  }, []);
+    requestLocation();
+    return () => { watchSubRef.current?.remove(); };
+  }, [requestLocation]);
 
   // Local geofence: whenever myPos or bounties change, alert for any bounty within 100m.
   useEffect(() => {
@@ -184,6 +207,22 @@ export default function MapScreen() {
           </View>
         </View>
       </View>
+
+      {(locState === 'denied' || locState === 'blocked') && (
+        <View style={s.locBanner} testID="location-permission-banner">
+          <Ionicons name="location-outline" size={16} color={C.textMuted} />
+          <Text style={s.locBannerText}>{t('map.locationBanner')}</Text>
+          {locState === 'blocked' ? (
+            <TouchableOpacity testID="open-settings-btn" style={s.locBannerBtn} onPress={() => Linking.openSettings()}>
+              <Text style={s.locBannerBtnText}>{t('map.openSettings')}</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity testID="retry-location-btn" style={s.locBannerBtn} onPress={requestLocation}>
+              <Text style={s.locBannerBtnText}>{t('common.tryAgain')}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       <View style={{ flex: 1 }} onLayout={(e) => setMapHeight(e.nativeEvent.layout.height)}>
         <LiveLensMap
@@ -277,6 +316,10 @@ const s = StyleSheet.create({
   alertsPillText: { color: C.primary, fontWeight: '900', letterSpacing: 1, fontSize: 11 },
   alertsBadge: { backgroundColor: C.primary, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', marginLeft: 2 },
   alertsBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
+  locBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 8, padding: 10, backgroundColor: C.surface, borderRadius: 12, borderWidth: 1, borderColor: C.border },
+  locBannerText: { flex: 1, color: C.textMuted, fontSize: 11, lineHeight: 15 },
+  locBannerBtn: { backgroundColor: C.primary, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
+  locBannerBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
   map: { flex: 1 },
   searchBar: { position: 'absolute', top: 72, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.08)', elevation: 4, borderWidth: 1, borderColor: C.border },
   searchInput: { flex: 1, color: C.text, fontSize: 14 },

@@ -66,7 +66,9 @@
     "maybeLater": "나중에",
     "signUp": "가입하기",
     "pickSpot": "위치 선택",
-    "pickSpotMsg": "지도를 탭해서 핀을 놓으세요"
+    "pickSpotMsg": "지도를 탭해서 핀을 놓으세요",
+    "locationBanner": "근처 요청을 표시하려면 위치 액세스가 필요합니다.",
+    "openSettings": "설정 열기"
   },
   "feed": {
     "title": "작업",

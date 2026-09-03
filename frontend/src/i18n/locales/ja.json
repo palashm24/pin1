@@ -66,7 +66,9 @@
     "maybeLater": "後で",
     "signUp": "登録する",
     "pickSpot": "スポットを選択",
-    "pickSpotMsg": "地図をタップしてピンを設置"
+    "pickSpotMsg": "地図をタップしてピンを設置",
+    "locationBanner": "近くのリクエストを表示するには位置情報アクセスが必要です。",
+    "openSettings": "設定を開く"
   },
   "feed": {
     "title": "タスク",

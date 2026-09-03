@@ -1,6 +1,15 @@
 {
-  "tabs": { "radar": "RADAR", "tasks": "TÂCHES", "wallet": "PORTEFEUILLE", "profile": "PROFIL" },
-  "common": { "cancel": "Annuler", "tryAgain": "Réessayez", "failed": "Échec" },
+  "tabs": {
+    "radar": "RADAR",
+    "tasks": "TÂCHES",
+    "wallet": "PORTEFEUILLE",
+    "profile": "PROFIL"
+  },
+  "common": {
+    "cancel": "Annuler",
+    "tryAgain": "Réessayez",
+    "failed": "Échec"
+  },
   "login": {
     "tagline": "VOYEZ CE QUI SE PASSE. MAINTENANT.",
     "google": "CONTINUER AVEC GOOGLE",
@@ -57,7 +66,9 @@
     "maybeLater": "Plus tard",
     "signUp": "S'inscrire",
     "pickSpot": "Choisissez un endroit",
-    "pickSpotMsg": "Touchez la carte pour placer un pin"
+    "pickSpotMsg": "Touchez la carte pour placer un pin",
+    "locationBanner": "L'accès à la position est nécessaire pour afficher les demandes à proximité.",
+    "openSettings": "Ouvrir les réglages"
   },
   "feed": {
     "title": "TÂCHES",
