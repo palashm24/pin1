@@ -28,6 +28,11 @@ AUTO_RESOLVE_HOURS = 12
 MAX_SIMULTANEOUS_TASKS = 3        # Multi-claim cap per agent
 MIN_WITHDRAW_INR = 50             # Minimum cash withdrawal
 BLUR_THRESHOLD = 60.0
+# No continuous background GPS tracking (battery cost) -- instead, users whose
+# last known location is older than this window are simply excluded from
+# matching until they reopen the app and get a fresh fix, rather than being
+# matched/notified using a possibly-wrong stale position.
+LOCATION_FRESHNESS_HOURS = 48
 
 # ===== SPOT FEED (Time-Capsule) =====
 SPOT_TTL_HOURS = 24               # Public feed posts auto-expire after 24h
@@ -149,10 +154,12 @@ def blur_score(data_url: str) -> Optional[float]:
         return None
 
 async def find_candidates(lat: float, lng: float, radius_m: float, exclude_user_id: str) -> List[dict]:
+    fresh_cutoff = (datetime.now(timezone.utc) - timedelta(hours=LOCATION_FRESHNESS_HOURS)).isoformat()
     cursor = db.users.find({
         "id": {"$ne": exclude_user_id},
         "available": True,
-        "lat": {"$ne": None}
+        "lat": {"$ne": None},
+        "last_seen": {"$gte": fresh_cutoff}
     }, {"_id": 0, "hashed_password": 0})
     nearby = []
     async for c in cursor:
@@ -690,8 +697,10 @@ async def inbox(user=Depends(get_current_user)):
         elif age > 15 and user["id"] in r.get("candidates_tier2", []):
             items.append(r)
 
-    # Bounties within 100m of current location
-    if user.get("lat") is not None:
+    # Bounties within 100m of current location (skip if our own location fix is stale --
+    # avoids matching/surfacing bounties based on a wrong, out-of-date position)
+    fresh_cutoff = (now - timedelta(hours=LOCATION_FRESHNESS_HOURS)).isoformat()
+    if user.get("lat") is not None and (user.get("last_seen") or "") >= fresh_cutoff:
         bcursor = db.requests.find({"status": "pending", "bounty": True}, {"_id": 0})
         async for b in bcursor:
             exp = b.get("bounty_expires_at")
@@ -2366,6 +2375,8 @@ async def _ensure_indexes():
         # Community alerts — id lookup + (lat, lng) for nearby scans
         await db.alerts.create_index("id", unique=True)
         await db.alerts.create_index([("lat", 1), ("lng", 1)])
+        # Candidate matching hot path: available + freshly-seen users
+        await db.users.create_index([("available", 1), ("last_seen", -1)])
     except Exception as e:
         logging.warning("index creation failed: %s", e)
 
