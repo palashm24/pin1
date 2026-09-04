@@ -7,8 +7,8 @@ import api from '../../src/api';
 import { useAuth } from '../../src/auth';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, useSharedValue, useAnimatedStyle, withSpring, withRepeat, withSequence, withTiming, Easing } from 'react-native-reanimated';
-import * as ScreenCapture from 'expo-screen-capture';
 import SpotPublishModal from '../../src/SpotPublishModal';
+import { protectScreen, unprotectScreen } from '../../src/screenCaptureGuard';
 
 function PulseTimer({ children }: { children: React.ReactNode }) {
   const scale = useSharedValue(1);
@@ -60,12 +60,12 @@ export default function TaskDetail() {
 
   useFocusEffect(useCallback(() => {
     // Prevent screenshots & screen recording while task screen is open
-    ScreenCapture.preventScreenCaptureAsync().catch(() => {});
+    protectScreen();
     load();
     const i = setInterval(load, 3000);
     return () => {
       clearInterval(i);
-      ScreenCapture.allowScreenCaptureAsync().catch(() => {});
+      unprotectScreen();
     };
   }, [load]));
 
