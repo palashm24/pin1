@@ -732,17 +732,19 @@ async def get_request(rid: str, user=Depends(get_current_user)):
     is_source = user["id"] == r.get("source_id")
     is_receiver = user["id"] == r.get("accepted_by")
     if not (is_source or is_receiver):
-        # For unassigned pending bounties, allow read of the PUBLIC subset so users can decide
-        # whether to accept — but never expose delivered media / chat.
-        if r.get("status") == "pending" and not r.get("accepted_by"):
-            public = {k: r.get(k) for k in (
-                "id", "source_id", "lat", "lng", "media_type", "reward",
-                "note", "location_name", "status", "created_at", "expires_at",
-            )}
-            public["spot_post_id"] = None
-            public["spot_published"] = False
-            return public
-        raise HTTPException(403, "You don't have access to this request")
+        # Any non-participant (e.g. a tier1/tier2 candidate who did not accept, or someone
+        # who had the ID from a public bounty listing) always gets the PUBLIC subset —
+        # never media_base64 / messages — regardless of status. This lets a losing
+        # candidate's client see status changed away from 'pending' (so it can show
+        # "task no longer available" instead of getting a 403 and getting stuck).
+        public = {k: r.get(k) for k in (
+            "id", "source_id", "lat", "lng", "media_type", "reward",
+            "note", "location_name", "status", "created_at", "expires_at",
+            "accepted_by_username",
+        )}
+        public["spot_post_id"] = None
+        public["spot_published"] = False
+        return public
     r = await maybe_auto_resolve(r)
     # Annotate whether this request has already been published to the Spot Feed
     spot = await db.spot_posts.find_one({"request_id": rid}, {"_id": 0, "id": 1, "removed": 1})
@@ -896,23 +898,38 @@ async def rate(body: RateIn, user=Depends(get_current_user)):
 
 @api_router.post("/requests/reject")
 async def reject_delivery(body: RejectIn, user=Depends(get_current_user)):
+    """Source rejects a delivered photo/video.
+
+    Fairness fix (2026-06): a reject is the source's *subjective* call, not a
+    verified quality/safety failure (those are handled separately as
+    rejected_safety / rejected_quality during /requests/deliver). It must not
+    leave the receiver completely unpaid or tank their rating. So:
+      - The receiver is still credited the full standard `reward` for the
+        work they delivered (same amount as a normal rated delivery).
+      - The source is refunded only the platform's margin (cost - reward) as
+        a goodwill partial refund — not the full cost — so no credits are
+        created out of thin air (margin + reward == cost, already escrowed
+        at request-creation time).
+      - No automatic rating penalty is applied to the receiver.
+    """
     r = await db.requests.find_one({"id": body.request_id})
     if not r: raise HTTPException(404, "Not found")
     if r["source_id"] != user["id"]: raise HTTPException(403, "Only source can reject")
     if r["status"] != "delivered": raise HTTPException(400, "Nothing to reject")
     if r.get("rejected"): raise HTTPException(400, "Already rejected")
     bucket = "promo_balance" if r.get("funding_source") == "promo" else "cash_balance"
-    await db.users.update_one({"id": user["id"]}, {"$inc": {bucket: r["cost"]}})
-    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "refund_rejected",
-        "amount": r["cost"], "balance_type": bucket.replace("_balance", ""), "request_id": body.request_id, "created_at": now_utc()})
-    receiver = await db.users.find_one({"id": r["accepted_by"]})
-    old_avg, old_count = receiver.get("rating_avg", 5.0), receiver.get("rating_count", 0)
-    new_count = old_count + 1
-    new_avg = (old_avg * old_count + 1) / new_count
-    await db.users.update_one({"id": r["accepted_by"]}, {"$set": {"rating_avg": new_avg, "rating_count": new_count}})
+    reward = r["reward"]
+    margin = max(r["cost"] - reward, 0)
+    if margin > 0:
+        await db.users.update_one({"id": user["id"]}, {"$inc": {bucket: margin}})
+        await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "type": "refund_rejected",
+            "amount": margin, "balance_type": bucket.replace("_balance", ""), "request_id": body.request_id, "created_at": now_utc()})
+    await db.users.update_one({"id": r["accepted_by"]}, {"$inc": {bucket: reward, "tasks_done": 1}})
+    await db.transactions.insert_one({"id": str(uuid.uuid4()), "user_id": r["accepted_by"], "type": "reward_disputed_release",
+        "amount": reward, "balance_type": bucket.replace("_balance", ""), "request_id": body.request_id, "created_at": now_utc()})
     await db.requests.update_one({"id": body.request_id},
         {"$set": {"status": "rejected", "rejected": True, "rejected_at": now_utc(), "reject_reason": body.reason}})
-    return {"ok": True, "refunded": r["cost"], "bucket": bucket.replace("_balance", "")}
+    return {"ok": True, "refunded": margin, "receiver_paid": reward, "bucket": bucket.replace("_balance", "")}
 
 # ---------- WALLET ----------
 @api_router.get("/wallet/balance")

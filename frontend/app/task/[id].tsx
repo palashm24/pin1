@@ -44,6 +44,7 @@ export default function TaskDetail() {
   const { user } = useAuth();
   const [r, setR] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<number | null>(null);
   const [stars, setStars] = useState(0);
   const [countdown, setCountdown] = useState(15);
   const [chatText, setChatText] = useState('');
@@ -55,7 +56,15 @@ export default function TaskDetail() {
     try {
       const { data } = await api.get(`/requests/${id}`);
       setR(data);
-    } catch {} finally { setLoading(false); }
+      setFetchError(null);
+    } catch (e: any) {
+      // Distinguish a real access/existence problem (403/404 — e.g. task taken by
+      // someone else, or no longer visible to this user) from a transient network
+      // blip. Only the former should surface an error state; a blip should keep
+      // showing the last known good data instead of getting stuck.
+      const status = e?.response?.status;
+      if (status === 403 || status === 404) setFetchError(status);
+    } finally { setLoading(false); }
   }, [id]);
 
   useFocusEffect(useCallback(() => {
@@ -90,13 +99,86 @@ export default function TaskDetail() {
     }
   }, [r?.id, r?.status, r?.spot_published, user?.id, publishDismissed, showPublish]);
 
-  if (loading || !r) {
+  if (loading) {
     return <View style={s.center}><ActivityIndicator color={C.primary} /></View>;
+  }
+
+  if (!r) {
+    // Fetch failed (403/404) and we never got a usable request — never leave the
+    // user stuck on a bare spinner with no way out; always give them a header +
+    // a way back.
+    return (
+      <SafeAreaView style={s.container}>
+        <View style={s.header}>
+          <TouchableOpacity onPress={() => router.back()}><Ionicons name="chevron-back" size={26} color={C.text} /></TouchableOpacity>
+          <Text style={s.title}>TASK</Text>
+          <View style={{ width: 26 }} />
+        </View>
+        <View style={s.center}>
+          <Ionicons name="alert-circle-outline" size={40} color={C.textMuted} />
+          <Text style={[s.muted, { marginTop: 12 }]}>
+            {fetchError === 403 ? "You don't have access to this task anymore." : "This task couldn't be found."}
+          </Text>
+          <TouchableOpacity style={[s.acceptBtn, { marginTop: 20 }]} onPress={() => router.back()}>
+            <Text style={s.acceptText}>GO BACK</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   const isSource = user?.id === r.source_id;
   const isReceiver = user?.id === r.accepted_by;
   const isCandidate = !isSource && !isReceiver;
+
+  // Shared chat thread renderer — used for the accepted (pre-delivery),
+  // delivered, and rejected states so both parties always have a clear,
+  // visible way to talk to each other, not just after delivery.
+  const renderChat = (editable: boolean) => (
+    <View>
+      <Text style={s.section}>CHAT WITH {isSource ? (r.accepted_by_username?.toUpperCase() || 'AGENT') : r.source_username?.toUpperCase()}</Text>
+      <View style={s.chatBox}>
+        {(r.messages || []).map((m: any) => {
+          const mine = m.from_id === user?.id;
+          return (
+            <View key={m.id} style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
+              {m.type === 'text' ? (
+                <Text style={[s.bubbleText, mine && { color: '#FFFFFF' }]}>{m.text}</Text>
+              ) : m.type === 'photo' ? (
+                <Image source={{ uri: m.media_base64 }} style={s.bubbleMedia} resizeMode="cover" />
+              ) : (
+                <View style={[s.bubbleMedia, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }]}>
+                  <Ionicons name="videocam" size={32} color={C.primary} />
+                  <Text style={{ color: '#FFFFFF', marginTop: 4, fontSize: 11 }}>Video</Text>
+                </View>
+              )}
+              <Text style={[s.bubbleTime, mine && { color: 'rgba(255,255,255,0.7)' }]}>{new Date(m.created_at).toLocaleTimeString()}</Text>
+            </View>
+          );
+        })}
+        {(!r.messages || r.messages.length === 0) && (
+          <Text style={{ color: C.textMuted, fontSize: 12, textAlign: 'center', padding: 12 }}>No messages yet</Text>
+        )}
+      </View>
+      {editable && (
+        <View style={s.chatInputWrap}>
+          <TextInput
+            testID="chat-input"
+            value={chatText}
+            onChangeText={setChatText}
+            placeholder="Type a message…"
+            placeholderTextColor={C.textDim}
+            style={s.chatInput}
+            multiline
+            maxLength={500}
+          />
+          <TouchableOpacity testID="send-chat-button" style={s.chatSendBtn} onPress={sendChat} disabled={sendingChat || !chatText.trim()}>
+            {sendingChat ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Ionicons name="send" size={18} color="#FFFFFF" />}
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
 
   // Auto-popup the publish prompt for receiver once the request is rated and
   // not yet published. Dismissible per session.
@@ -115,14 +197,18 @@ export default function TaskDetail() {
   const rejectDelivery = () => {
     Alert.alert(
       'Reject this delivery?',
-      'If the photo is wrong or unusable, you can reject once. Your credits will be refunded and the agent will be penalised.',
+      'If the photo is wrong or unusable, you can reject once. The agent still keeps their pay for the work delivered — only our service fee is refunded to you.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Reject', style: 'destructive', onPress: async () => {
           try {
             const { data } = await api.post('/requests/reject', { request_id: id, reason: 'Wrong / unusable photo' });
-            Alert.alert('Refunded', `${data.refunded} credits returned to your wallet.`);
-            router.back();
+            await load();
+            Alert.alert(
+              'Delivery rejected',
+              `${data.refunded} CR refunded to your wallet. The agent keeps their ${data.receiver_paid} CR for the work delivered — their rating was not affected.`,
+              [{ text: 'OK', onPress: () => router.back() }]
+            );
           } catch (e: any) {
             Alert.alert('Failed', e?.response?.data?.detail || 'Try again');
           }
@@ -186,16 +272,34 @@ export default function TaskDetail() {
           </View>
         )}
 
-        {/* Receiver accepted, needs to capture */}
-        {isReceiver && r.status === 'accepted' && (
+        {/* Candidate whose poll refreshed after another agent already took it */}
+        {isCandidate && r.status !== 'pending' && (
           <View style={s.actionCard}>
-            <Ionicons name="camera" size={40} color={C.primary} />
-            <Text style={s.h2}>READY TO CAPTURE</Text>
-            <Text style={s.muted}>Open camera and deliver {r.media_type}. Earn +{r.reward} credits.</Text>
-            <TouchableOpacity testID="open-camera-button" style={s.acceptBtn} onPress={openCamera}>
-              <Text style={s.acceptText}>OPEN CAMERA</Text>
+            <Ionicons name="information-circle" size={40} color={C.textMuted} />
+            <Text style={s.h2}>TASK NO LONGER AVAILABLE</Text>
+            <Text style={s.muted}>Another agent already took this task.</Text>
+            <TouchableOpacity
+              style={[s.acceptBtn, { backgroundColor: C.surfaceRaised, borderWidth: 1, borderColor: C.border }]}
+              onPress={() => router.back()}
+            >
+              <Text style={[s.acceptText, { color: C.text }]}>GO BACK</Text>
             </TouchableOpacity>
           </View>
+        )}
+
+        {/* Receiver accepted, needs to capture */}
+        {isReceiver && r.status === 'accepted' && (
+          <>
+            <View style={s.actionCard}>
+              <Ionicons name="camera" size={40} color={C.primary} />
+              <Text style={s.h2}>READY TO CAPTURE</Text>
+              <Text style={s.muted}>Open camera and deliver {r.media_type}. Earn +{r.reward} credits.</Text>
+              <TouchableOpacity testID="open-camera-button" style={s.acceptBtn} onPress={openCamera}>
+                <Text style={s.acceptText}>OPEN CAMERA</Text>
+              </TouchableOpacity>
+            </View>
+            {renderChat(true)}
+          </>
         )}
 
         {/* Source waiting */}
@@ -209,11 +313,14 @@ export default function TaskDetail() {
 
         {/* Source: accepted, waiting for media */}
         {isSource && r.status === 'accepted' && (
-          <View style={s.actionCard}>
-            <Ionicons name="hourglass" size={40} color={C.primary} />
-            <Text style={s.h2}>ACCEPTED BY {r.accepted_by_username?.toUpperCase()}</Text>
-            <Text style={s.muted}>Awaiting live capture...</Text>
-          </View>
+          <>
+            <View style={s.actionCard}>
+              <Ionicons name="hourglass" size={40} color={C.primary} />
+              <Text style={s.h2}>ACCEPTED BY {r.accepted_by_username?.toUpperCase()}</Text>
+              <Text style={s.muted}>Awaiting live capture...</Text>
+            </View>
+            {renderChat(true)}
+          </>
         )}
 
         {/* Delivered media */}
@@ -257,30 +364,7 @@ export default function TaskDetail() {
             )}
 
             {/* CHAT THREAD */}
-            <Text style={s.section}>CHAT WITH {isSource ? r.accepted_by_username?.toUpperCase() : r.source_username?.toUpperCase()}</Text>
-            <View style={s.chatBox}>
-              {(r.messages || []).map((m: any) => {
-                const mine = m.from_id === user?.id;
-                return (
-                  <View key={m.id} style={[s.bubble, mine ? s.bubbleMine : s.bubbleTheirs]}>
-                    {m.type === 'text' ? (
-                      <Text style={[s.bubbleText, mine && { color: '#FFFFFF' }]}>{m.text}</Text>
-                    ) : m.type === 'photo' ? (
-                      <Image source={{ uri: m.media_base64 }} style={s.bubbleMedia} resizeMode="cover" />
-                    ) : (
-                      <View style={[s.bubbleMedia, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#000' }]}>
-                        <Ionicons name="videocam" size={32} color={C.primary} />
-                        <Text style={{ color: '#FFFFFF', marginTop: 4, fontSize: 11 }}>Video</Text>
-                      </View>
-                    )}
-                    <Text style={[s.bubbleTime, mine && { color: 'rgba(255,255,255,0.7)' }]}>{new Date(m.created_at).toLocaleTimeString()}</Text>
-                  </View>
-                );
-              })}
-              {(!r.messages || r.messages.length === 0) && (
-                <Text style={{ color: C.textMuted, fontSize: 12, textAlign: 'center', padding: 12 }}>No messages yet</Text>
-              )}
-            </View>
+            {renderChat(r.status === 'delivered')}
 
             {/* Source: ask for more media */}
             {isSource && r.status === 'delivered' && (
@@ -303,24 +387,60 @@ export default function TaskDetail() {
               </View>
             )}
 
-            {/* Chat input - only if not rated */}
-            {r.status !== 'rated' && (
-              <View style={s.chatInputWrap}>
-                <TextInput
-                  testID="chat-input"
-                  value={chatText}
-                  onChangeText={setChatText}
-                  placeholder="Type a message…"
-                  placeholderTextColor={C.textDim}
-                  style={s.chatInput}
-                  multiline
-                  maxLength={500}
-                />
-                <TouchableOpacity testID="send-chat-button" style={s.chatSendBtn} onPress={sendChat} disabled={sendingChat || !chatText.trim()}>
-                  {sendingChat ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Ionicons name="send" size={18} color="#FFFFFF" />}
-                </TouchableOpacity>
-              </View>
-            )}
+          </View>
+        )}
+
+        {/* Rejected by source: subjective quality dispute — receiver still gets paid */}
+        {r.status === 'rejected' && (
+          <View>
+            <View style={s.actionCard}>
+              <Ionicons name="close-circle" size={40} color={C.danger} />
+              <Text style={s.h2}>DELIVERY REJECTED</Text>
+              {isSource ? (
+                <Text style={s.muted}>You rejected this delivery. Our service fee was refunded to your wallet — the agent still received {r.reward} CR for the work delivered.</Text>
+              ) : isReceiver ? (
+                <Text style={s.muted}>The requester rejected this delivery, but you still earned {r.reward} CR for completing it. Your rating was not affected.</Text>
+              ) : (
+                <Text style={s.muted}>This task was rejected by the requester.</Text>
+              )}
+            </View>
+            {renderChat(false)}
+          </View>
+        )}
+
+        {/* Blocked automatically by the AI safety filter during delivery */}
+        {r.status === 'rejected_safety' && (
+          <View>
+            <View style={s.actionCard}>
+              <Ionicons name="shield-checkmark" size={40} color={C.danger} />
+              <Text style={s.h2}>BLOCKED BY SAFETY FILTER</Text>
+              {isSource ? (
+                <Text style={s.muted}>The delivered media failed our safety check and was blocked automatically. Your credits were fully refunded.</Text>
+              ) : isReceiver ? (
+                <Text style={s.muted}>Your media was blocked by our safety filter and could not be delivered. This adds a strike to your account — please review our content guidelines.</Text>
+              ) : (
+                <Text style={s.muted}>This task was blocked by our safety filter.</Text>
+              )}
+            </View>
+            {renderChat(false)}
+          </View>
+        )}
+
+        {/* Blocked automatically by the AI quality gate during delivery */}
+        {r.status === 'rejected_quality' && (
+          <View>
+            <View style={s.actionCard}>
+              <Ionicons name="image" size={40} color={C.textMuted} />
+              <Text style={s.h2}>DELIVERY QUALITY ISSUE</Text>
+              {isSource ? (
+                <Text style={s.muted}>The delivered media didn't pass our quality check. Your credits were fully refunded automatically — no action needed.</Text>
+              ) : isReceiver ? (
+                <Text style={s.muted}>Your media didn't meet our quality guidelines and could not be delivered. No penalty was applied — please retake with better lighting/focus next time.</Text>
+              ) : (
+                <Text style={s.muted}>This task's delivery had a quality issue.</Text>
+              )}
+            </View>
+            {renderChat(false)}
           </View>
         )}
 

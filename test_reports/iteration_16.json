@@ -1,0 +1,33 @@
+{
+  "summary": "Targeted retest of iteration_15 regression: GET /api/requests/{rid} 403-for-non-participant bug. Backend fix verified correct via new pytest suite (6/6 passed): non-participant (candidate B) now gets 200 with public-only subset both while status='pending' AND after another user accepts (status='accepted'), never leaking media_base64/messages. Source and receiver still get full data including media_base64/messages. Unrelated random ID still correctly 404s. Frontend code review of task/[id].tsx confirms the two defensive fixes are correctly implemented: load() sets fetchError only on 403/404 (ignores transient errors), and the `!r` early-return renders a full header + GO BACK button + contextual message (403 vs 404 text) instead of a bare spinner; the `loading` spinner still renders separately on first mount, so no regression to normal load UX. isCandidate branch logic (isSource/isReceiver/isCandidate) is correctly derived and the 'TASK NO LONGER AVAILABLE' branch (isCandidate && status !== 'pending') is now reachable since the 403 no longer blocks it. Sanity regression: full previous reject-fairness/chat suite (test_reject_fairness_and_chat.py) re-run — 5/5 passed, no regressions.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/requests/{rid}", "issue": "Public subset always hardcodes spot_post_id=None and spot_published=False for non-participants rather than reflecting actual spot status; likely intentional privacy choice but worth a deliberate confirmation since the review request listed these as expected fields in the public payload."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_get_request_bola_fix.py",
+    "/app/test_reports/pytest/bola_fix_results.xml",
+    "/app/test_reports/pytest/reject_fairness_chat_retest.xml"
+  ],
+  "action_items": [
+    "Optional: decide whether public subset for non-participants should reflect real spot_post_id/spot_published instead of always None/False (minor, non-blocking)."
+  ],
+  "critical_code_review_comments": [
+    "server.py GET /requests/{rid} (SEC-002 block) correctly returns public subset for any non-source/non-receiver caller regardless of status - fix matches spec exactly.",
+    "task/[id].tsx load()/fetchError/isCandidate logic reviewed line-by-line, matches expected defensive behavior described in the review request; no code changes needed."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (6/6 new regression tests + 5/5 previous reject-fairness/chat suite)", "frontend": "not click-tested per request scope (backend-focused fix); code review only, no issues found"},
+  "seed_data_creation": "Created throwaway TEST_bola_A/B/C_* accounts via /api/auth/signup during test run (not cleaned up, harmless test data prefixed with TEST_).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The GET /requests/{rid} BOLA/403 regression from iteration_15 is fully fixed and verified at API level with a dedicated pytest file (test_get_request_bola_fix.py) covering pending+accepted states for a true non-participant. Frontend defensive fetchError/isCandidate logic verified via code review only (not via live browser click-test since this was scoped as backend-only testing). If future iterations want full UI confirmation, drive two browser sessions (candidate B + accepter C) through task/[id].tsx to visually confirm the 'TASK NO LONGER AVAILABLE' card renders for B after C accepts."
+}
