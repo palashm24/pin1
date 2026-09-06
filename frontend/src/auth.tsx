@@ -21,6 +21,7 @@ export type User = {
   rating_avg: number;
   rating_count: number;
   tasks_done: number;
+  is_admin?: boolean;
 };
 
 type AuthMode = 'loading' | 'guest' | 'user';

@@ -131,6 +131,14 @@ async def get_optional_user(authorization: Optional[str] = Header(None)):
     except Exception:
         return None
 
+async def get_current_admin(user=Depends(get_current_user)):
+    """Admin-only dependency. Re-checks `is_admin` off the freshly-fetched
+    user document (get_current_user already re-reads Mongo on every request),
+    so demoting a user takes effect immediately without needing a new token."""
+    if user.get("is_admin") is not True:
+        raise HTTPException(403, "Admin access required")
+    return user
+
 def haversine_m(lat1, lon1, lat2, lon2):
     R = 6371000
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -254,6 +262,14 @@ class ExtraMediaIn(BaseModel):
 class RejectIn(BaseModel):
     request_id: str
     reason: Optional[str] = ""
+
+class AppealIn(BaseModel):
+    request_id: str
+    reason: str = Field(..., min_length=5, max_length=500)
+
+class ResolveAppealIn(BaseModel):
+    decision: Literal['approve', 'deny']
+    note: str = Field("", max_length=500)
 
 class TopUpIn(BaseModel):
     package: Literal['50', '200', '500']
@@ -930,6 +946,62 @@ async def reject_delivery(body: RejectIn, user=Depends(get_current_user)):
     await db.requests.update_one({"id": body.request_id},
         {"$set": {"status": "rejected", "rejected": True, "rejected_at": now_utc(), "reject_reason": body.reason}})
     return {"ok": True, "refunded": margin, "receiver_paid": reward, "bucket": bucket.replace("_balance", "")}
+
+# ---------- APPEALS / DISPUTES ----------
+DISPUTABLE_STATUSES = ("rejected", "rejected_safety", "rejected_quality")
+
+@api_router.post("/requests/appeal")
+async def submit_appeal(body: AppealIn, user=Depends(get_current_user)):
+    """Receiver disputes a rejection/moderation block. Recorded for manual
+    admin review only — no automatic reversal of credits/strikes/status.
+    One appeal allowed per request."""
+    r = await db.requests.find_one({"id": body.request_id})
+    if not r: raise HTTPException(404, "Not found")
+    if r.get("accepted_by") != user["id"]: raise HTTPException(403, "Only the assigned agent can appeal")
+    if r.get("status") not in DISPUTABLE_STATUSES: raise HTTPException(400, "Nothing to appeal")
+    if r.get("appeal"): raise HTTPException(400, "An appeal was already submitted for this task")
+    appeal = {
+        "reason": body.reason, "status": "pending", "original_status": r["status"],
+        "requested_at": now_utc(), "resolved_at": None, "resolved_by": None, "admin_note": None,
+    }
+    await db.requests.update_one({"id": body.request_id}, {"$set": {"appeal": appeal}})
+    return {"ok": True, "appeal": appeal}
+
+@api_router.get("/admin/appeals")
+async def list_appeals(status: str = "pending", admin=Depends(get_current_admin)):
+    query: dict = {"appeal": {"$exists": True}}
+    if status != "all":
+        query["appeal.status"] = status
+    cursor = db.requests.find(query, {
+        "_id": 0, "id": 1, "status": 1, "media_type": 1, "reward": 1, "cost": 1,
+        "source_username": 1, "accepted_by_username": 1, "accepted_by": 1,
+        "reject_reason": 1, "moderation": 1, "appeal": 1, "created_at": 1,
+    }).sort("appeal.requested_at", 1)
+    return await cursor.to_list(200)
+
+@api_router.post("/admin/appeals/{rid}/resolve")
+async def resolve_appeal(rid: str, body: ResolveAppealIn, admin=Depends(get_current_admin)):
+    r = await db.requests.find_one({"id": rid})
+    if not r or not r.get("appeal"): raise HTTPException(404, "No appeal found for this task")
+    if r["appeal"].get("status") != "pending": raise HTTPException(400, "Appeal already resolved")
+    new_status = "approved" if body.decision == "approve" else "denied"
+    # Approving a safety-strike appeal clears the strike from the receiver's
+    # account (real-world consequence). No credit/money changes are made
+    # automatically for any appeal type — those remain a manual, separate
+    # decision if ever needed.
+    if body.decision == "approve" and r["status"] == "rejected_safety" and r.get("accepted_by"):
+        await db.users.update_one(
+            {"id": r["accepted_by"], "strikes": {"$gt": 0}},
+            {"$inc": {"strikes": -1}},
+        )
+    await db.requests.update_one(
+        {"id": rid},
+        {"$set": {
+            "appeal.status": new_status, "appeal.resolved_at": now_utc(),
+            "appeal.resolved_by": admin["id"], "appeal.admin_note": body.note,
+        }}
+    )
+    return {"ok": True, "status": new_status}
 
 # ---------- WALLET ----------
 @api_router.get("/wallet/balance")

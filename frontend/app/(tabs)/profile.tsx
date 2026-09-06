@@ -193,6 +193,14 @@ export default function Profile() {
           <Text style={s.section}>{t('profile.sectionSettings')}</Text>
           {SETTINGS.map((it, i) => renderItem(it, i))}
 
+          {/* ADMIN — only visible to accounts with is_admin=true */}
+          {user?.is_admin && (
+            <>
+              <Text style={s.section}>ADMIN</Text>
+              {renderItem({ icon: 'shield-half-outline', labelKey: 'profile.adminAppeals', subKey: undefined, href: '/admin/appeals', testID: 'profile-admin-appeals' } as any, 0)}
+            </>
+          )}
+
           {/* SIGN OUT */}
           <TouchableOpacity testID="logout-button" style={s.signOut} onPress={onLogout}>
             <Ionicons name="log-out-outline" size={20} color={C.secondary} />

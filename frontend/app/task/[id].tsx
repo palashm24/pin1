@@ -51,6 +51,8 @@ export default function TaskDetail() {
   const [sendingChat, setSendingChat] = useState(false);
   const [showPublish, setShowPublish] = useState(false);
   const [publishDismissed, setPublishDismissed] = useState(false);
+  const [appealText, setAppealText] = useState('');
+  const [submittingAppeal, setSubmittingAppeal] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -244,6 +246,62 @@ export default function TaskDetail() {
     }
   };
 
+  const submitAppeal = async () => {
+    if (!appealText.trim()) { Alert.alert('Add a reason', 'Briefly explain why you\'re disputing this.'); return; }
+    setSubmittingAppeal(true);
+    try {
+      await api.post('/requests/appeal', { request_id: id, reason: appealText.trim() });
+      setAppealText('');
+      await load();
+      Alert.alert('Appeal submitted', "We've recorded your appeal for manual review. This does not guarantee a reversal — you'll see the outcome here once reviewed.");
+    } catch (e: any) {
+      Alert.alert('Failed', e?.response?.data?.detail || 'Try again');
+    } finally { setSubmittingAppeal(false); }
+  };
+
+  // Appeal card for the rejected/rejected_safety/rejected_quality states —
+  // receiver-only submission form, or the appeal's current status once one
+  // has been filed. Recording only; resolution is manual (admin review).
+  const renderAppeal = () => {
+    if (!isReceiver) return null;
+    if (!r.appeal) {
+      return (
+        <View style={s.appealBox}>
+          <Text style={s.appealTitle}>Disagree with this outcome?</Text>
+          <Text style={s.muted}>You can file an appeal for manual review. This does not guarantee a reversal.</Text>
+          <TextInput
+            testID="appeal-input"
+            value={appealText}
+            onChangeText={setAppealText}
+            placeholder="Explain why you're disputing this…"
+            placeholderTextColor={C.textDim}
+            style={[s.chatInput, { marginTop: 10, width: '100%' }]}
+            multiline
+            maxLength={500}
+          />
+          <TouchableOpacity testID="submit-appeal-button" style={[s.acceptBtn, { marginTop: 10 }]} onPress={submitAppeal} disabled={submittingAppeal || !appealText.trim()}>
+            {submittingAppeal ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.acceptText}>SUBMIT APPEAL</Text>}
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    const st = r.appeal.status;
+    return (
+      <View style={s.appealBox}>
+        <Text style={s.appealTitle}>
+          {st === 'pending' ? 'APPEAL PENDING REVIEW' : st === 'approved' ? 'APPEAL APPROVED' : 'APPEAL DENIED'}
+        </Text>
+        <Text style={s.muted}>"{r.appeal.reason}"</Text>
+        {st === 'pending' ? (
+          <Text style={[s.muted, { marginTop: 6 }]}>Recorded for manual review — no guarantee of reversal.</Text>
+        ) : (
+          <Text style={[s.muted, { marginTop: 6 }]}>{r.appeal.admin_note || (st === 'approved' ? 'Your appeal was approved.' : 'Your appeal was not approved.')}</Text>
+        )}
+      </View>
+    );
+  };
+
+
   return (
     <SafeAreaView style={s.container}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20} style={{ flex: 1 }}>
@@ -404,6 +462,7 @@ export default function TaskDetail() {
                 <Text style={s.muted}>This task was rejected by the requester.</Text>
               )}
             </View>
+            {renderAppeal()}
             {renderChat(false)}
           </View>
         )}
@@ -422,6 +481,7 @@ export default function TaskDetail() {
                 <Text style={s.muted}>This task was blocked by our safety filter.</Text>
               )}
             </View>
+            {renderAppeal()}
             {renderChat(false)}
           </View>
         )}
@@ -440,6 +500,7 @@ export default function TaskDetail() {
                 <Text style={s.muted}>This task's delivery had a quality issue.</Text>
               )}
             </View>
+            {renderAppeal()}
             {renderChat(false)}
           </View>
         )}
@@ -517,4 +578,6 @@ const s = StyleSheet.create({
   chatSendBtn: { backgroundColor: C.primary, padding: 14, borderRadius: 999, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   extraBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: 10, borderRadius: 999, borderWidth: 1, borderColor: C.primary, backgroundColor: C.primarySoft },
   extraBtnText: { color: C.primary, fontWeight: '800', fontSize: 11, letterSpacing: 0.5 },
+  appealBox: { marginTop: 14, padding: 16, backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, alignItems: 'center' },
+  appealTitle: { color: C.text, fontWeight: '900', fontSize: 12, letterSpacing: 1, marginBottom: 6 },
 });
