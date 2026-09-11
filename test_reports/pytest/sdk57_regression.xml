@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="20" failures="4" skipped="0" tests="60" time="175.288" timestamp="2026-09-11T08:38:19.374592+00:00" hostname="agent-env-c468ba69-f36b-4607-b382-a8ff43c5e8fe"><testcase classname="test_reject_fairness_and_chat.TestChatDuringAccepted" name="test_chat_allowed_while_accepted_before_delivery" time="0.001"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_reject_fairness_and_chat.py:51: in source_and_receiver
+    src_user = _signup(source, f"TEST_src_{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_reject_fairness_and_chat.py:26: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": "pass1234"})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_reject_fairness_and_chat.TestRejectFairness" name="test_reject_pays_receiver_full_reward_and_refunds_only_margin" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_reject_fairness_and_chat.py:51: in source_and_receiver
+    src_user = _signup(source, f"TEST_src_{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_reject_fairness_and_chat.py:26: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": "pass1234"})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_reject_fairness_and_chat.TestRejectFairness" name="test_reject_does_not_penalize_receiver_rating" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_reject_fairness_and_chat.py:51: in source_and_receiver
+    src_user = _signup(source, f"TEST_src_{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_reject_fairness_and_chat.py:26: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": "pass1234"})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_reject_fairness_and_chat.TestRejectFairness" name="test_chat_after_rejection_still_readable_but_not_sendable" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_reject_fairness_and_chat.py:51: in source_and_receiver
+    src_user = _signup(source, f"TEST_src_{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_reject_fairness_and_chat.py:26: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": "pass1234"})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_reject_fairness_and_chat.TestRegressionNormalRateFlow" name="test_normal_rate_flow_still_works" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_reject_fairness_and_chat.py:51: in source_and_receiver
+    src_user = _signup(source, f"TEST_src_{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_reject_fairness_and_chat.py:26: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": "pass1234"})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestSubmitAppeal" name="test_receiver_can_appeal_rejected" time="0.001"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestSubmitAppeal" name="test_source_cannot_appeal" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestSubmitAppeal" name="test_appeal_requires_min_length_reason" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestSubmitAppeal" name="test_double_appeal_400" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestSubmitAppeal" name="test_appeal_on_non_disputable_status_400" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestAdminGating" name="test_nonadmin_403_on_list" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/login': No scheme supplied. Perhaps you meant https:///api/auth/login?&quot;">test_appeals.py:85: in nonadmin_session
+    data = _login(s, "agent_two", "pass123")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:39: in _login
+    r = session.post(f"{API}/auth/login", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/login': No scheme supplied. Perhaps you meant https:///api/auth/login?</error></testcase><testcase classname="test_appeals.TestAdminGating" name="test_nonadmin_403_on_resolve" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/login': No scheme supplied. Perhaps you meant https:///api/auth/login?&quot;">test_appeals.py:85: in nonadmin_session
+    data = _login(s, "agent_two", "pass123")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:39: in _login
+    r = session.post(f"{API}/auth/login", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/login': No scheme supplied. Perhaps you meant https:///api/auth/login?</error></testcase><testcase classname="test_appeals.TestAdminGating" name="test_admin_can_list_pending" time="0.001"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/login': No scheme supplied. Perhaps you meant https:///api/auth/login?&quot;">test_appeals.py:75: in admin_session
+    data = _login(s, "agent_one", "pass123")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:39: in _login
+    r = session.post(f"{API}/auth/login", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/login': No scheme supplied. Perhaps you meant https:///api/auth/login?</error></testcase><testcase classname="test_appeals.TestResolveAppeal" name="test_deny_rejected_does_not_touch_credits" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestResolveAppeal" name="test_approve_rejected_does_not_touch_credits" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestResolveAppeal" name="test_double_resolve_400" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestResolveAppeal" name="test_approve_rejected_safety_decrements_strike" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_appeals.TestResolveAppeal" name="test_strike_never_goes_below_zero" time="0.000"><error message="failed on setup with &quot;requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?&quot;">test_appeals.py:64: in source_and_receiver
+    src_user = _signup(source, f"TSTapS{suffix}")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_appeals.py:31: in _signup
+    r = session.post(f"{API}/auth/signup", json={"username": username, "password": password})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:640: in post
+    return self.request("POST", url, data=data, json=json, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:578: in request
+    prep = self.prepare_request(req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/requests/sessions.py:487: in prepare_request
+    p.prepare(
+/root/.venv/lib/python3.11/site-packages/requests/models.py:369: in prepare
+    self.prepare_url(url, params)
+/root/.venv/lib/python3.11/site-packages/requests/models.py:440: in prepare_url
+    raise MissingSchema(
+E   requests.exceptions.MissingSchema: Invalid URL '/api/auth/signup': No scheme supplied. Perhaps you meant https:///api/auth/signup?</error></testcase><testcase classname="test_pin1_backend.TestSmoke" name="test_root_alive" time="0.141" /><testcase classname="test_pin1_backend.TestSmoke" name="test_seeded_agent_one_login" time="0.353" /><testcase classname="test_pin1_backend.TestSmoke" name="test_seeded_agent_two_login" time="0.420" /><testcase classname="test_pin1_backend.TestDualWallet" name="test_signup_grants_100_promo_zero_cash" time="0.402" /><testcase classname="test_pin1_backend.TestDualWallet" name="test_wallet_balance_structure" time="0.489" /><testcase classname="test_pin1_backend.TestDualWallet" name="test_topup_adds_to_cash_only" time="1.411"><failure message="KeyError: 'mock'">test_pin1_backend.py:100: in test_topup_adds_to_cash_only
+    assert body["mock"] is True
+           ^^^^^^^^^^^^
+E   KeyError: 'mock'</failure></testcase><testcase classname="test_pin1_backend.TestDualWallet" name="test_auto_funding_uses_promo_first" time="1.104" /><testcase classname="test_pin1_backend.TestDualWallet" name="test_auto_funding_falls_back_to_cash_when_promo_low" time="4.449"><failure message="assert 0 == 50">test_pin1_backend.py:141: in test_auto_funding_falls_back_to_cash_when_promo_low
+    assert b1["cash_balance"] == 50
+E   assert 0 == 50</failure></testcase><testcase classname="test_pin1_backend.TestDualWallet" name="test_explicit_cash_funding_when_zero_returns_400" time="0.659" /><testcase classname="test_pin1_backend.TestDualWallet" name="test_reward_distributed_in_same_bucket_as_funding" time="2.009" /><testcase classname="test_pin1_backend.TestActiveAndConcurrent" name="test_accept_up_to_3_then_409" time="3.191"><error message="failed on setup with &quot;AssertionError: Agent not in tier1&#10;assert '529507e8-f5a4-4247-87c7-82a59ef52310' in ['99291ffb-18ef-4c18-aa18-a90f76a3b421', '27c7ef0b-ecb7-4066-aa5b-9f8ef995cf37', '11abf5bf-821c-4596-927e-0f0219a87350']&quot;">test_pin1_backend.py:238: in setup_agent_and_three_sources
+    assert agent_id in data["candidates_tier1"], "Agent not in tier1"
+E   AssertionError: Agent not in tier1
+E   assert '529507e8-f5a4-4247-87c7-82a59ef52310' in ['99291ffb-18ef-4c18-aa18-a90f76a3b421', '27c7ef0b-ecb7-4066-aa5b-9f8ef995cf37', '11abf5bf-821c-4596-927e-0f0219a87350']</error></testcase><testcase classname="test_pin1_backend.TestActiveAndConcurrent" name="test_active_returns_three" time="0.000"><error message="failed on setup with &quot;AssertionError: Agent not in tier1&#10;assert '529507e8-f5a4-4247-87c7-82a59ef52310' in ['99291ffb-18ef-4c18-aa18-a90f76a3b421', '27c7ef0b-ecb7-4066-aa5b-9f8ef995cf37', '11abf5bf-821c-4596-927e-0f0219a87350']&quot;">test_pin1_backend.py:238: in setup_agent_and_three_sources
+    assert agent_id in data["candidates_tier1"], "Agent not in tier1"
+E   AssertionError: Agent not in tier1
+E   assert '529507e8-f5a4-4247-87c7-82a59ef52310' in ['99291ffb-18ef-4c18-aa18-a90f76a3b421', '27c7ef0b-ecb7-4066-aa5b-9f8ef995cf37', '11abf5bf-821c-4596-927e-0f0219a87350']</error></testcase><testcase classname="test_pin1_backend.TestPushToken" name="test_push_token_persists" time="0.604" /><testcase classname="test_pin1_backend.TestPushToken" name="test_push_token_requires_auth" time="0.129" /><testcase classname="test_pin1_backend.TestBounties" name="test_bounties_nearby_returns_active_bounty" time="1.258" /><testcase classname="test_pin1_backend.TestBounties" name="test_bounties_nearby_filters_5km" time="1.262" /><testcase classname="test_pin1_backend.TestBounties" name="test_bounties_nearby_guest_readable" time="0.124" /><testcase classname="test_pin1_backend.TestBounties" name="test_location_update_within_100m_records_notified" time="1.611" /><testcase classname="test_pin1_backend.TestBounties" name="test_unavailable_user_not_notified" time="1.341" /><testcase classname="test_spot_backend.TestSpotPublish" name="test_publish_happy_path" time="1.856"><failure message="AssertionError: assert 'receiver_id' not in {'can_remove': False, 'caption': 'anchored memory at this spot', 'created_at': '2026-09-11T08:38:43.143789+00:00', 'expires_at': '2026-09-12T08:38:43.143789+00:00', ...}">test_spot_backend.py:113: in test_publish_happy_path
+    assert "receiver_id" not in post
+E   AssertionError: assert 'receiver_id' not in {'can_remove': False, 'caption': 'anchored memory at this spot', 'created_at': '2026-09-11T08:38:43.143789+00:00', 'expires_at': '2026-09-12T08:38:43.143789+00:00', ...}</failure></testcase><testcase classname="test_spot_backend.TestSpotPublish" name="test_publish_twice_returns_400" time="66.733" /><testcase classname="test_spot_backend.TestSpotPublish" name="test_source_cannot_publish" time="1.922" /><testcase classname="test_spot_backend.TestSpotPublish" name="test_publish_before_rating_400" time="1.723" /><testcase classname="test_spot_backend.TestSpotPublish" name="test_get_request_includes_spot_flags" time="2.114" /><testcase classname="test_spot_backend.TestSpotQueries" name="test_nearby_returns_cluster_with_hot_flag" time="2.402" /><testcase classname="test_spot_backend.TestSpotQueries" name="test_nearby_filters_5km" time="2.384" /><testcase classname="test_spot_backend.TestSpotQueries" name="test_nearby_excludes_removed" time="2.455" /><testcase classname="test_spot_backend.TestSpotQueries" name="test_cluster_endpoint_returns_posts_and_no_receiver_id" time="2.323"><failure message="AssertionError: assert 'receiver_id' not in {'can_remove': False, 'caption': 'hello world', 'created_at': '2026-09-11T08:40:04.745681+00:00', 'expires_at': '2026-09-12T08:40:04.745681+00:00', ...}">test_spot_backend.py:243: in test_cluster_endpoint_returns_posts_and_no_receiver_id
+    assert "receiver_id" not in post
+E   AssertionError: assert 'receiver_id' not in {'can_remove': False, 'caption': 'hello world', 'created_at': '2026-09-11T08:40:04.745681+00:00', 'expires_at': '2026-09-12T08:40:04.745681+00:00', ...}</failure></testcase><testcase classname="test_spot_backend.TestSpotQueries" name="test_cluster_can_remove_true_only_for_source" time="1.949" /><testcase classname="test_spot_backend.TestSpotQueries" name="test_live_now_returns_recent_and_respects_limit" time="2.315" /><testcase classname="test_spot_backend.TestSpotQueries" name="test_live_now_limit_respected" time="0.501" /><testcase classname="test_spot_backend.TestSpotQueries" name="test_feed_global_recent_excludes_removed" time="2.660" /><testcase classname="test_spot_backend.TestSpotGet" name="test_view_count_increments_for_non_receiver" time="2.779" /><testcase classname="test_spot_backend.TestSpotReact" name="test_toggle_emoji" time="2.379" /><testcase classname="test_spot_backend.TestSpotReact" name="test_receiver_cannot_react_own" time="1.949" /><testcase classname="test_spot_backend.TestSpotReact" name="test_bonus_awarded_at_10_reactions" time="7.382" /><testcase classname="test_spot_backend.TestSpotReact" name="test_invalid_emoji_422" time="2.356" /><testcase classname="test_spot_backend.TestSpotFlag" name="test_flag_increments_and_idempotent" time="34.590" /><testcase classname="test_spot_backend.TestSpotFlag" name="test_three_flags_auto_remove" time="3.881" /><testcase classname="test_spot_backend.TestSpotRemove" name="test_source_can_remove" time="1.978" /><testcase classname="test_spot_backend.TestSpotRemove" name="test_receiver_cannot_remove_403" time="2.052" /><testcase classname="test_spot_backend.TestSpotTTL" name="test_expired_post_not_returned" time="2.618" /></testsuite></testsuites>

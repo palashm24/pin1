@@ -7,7 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "frontend",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -33,7 +32,6 @@
       },
       "package": "com.pin1.app",
       "versionCode": 104,
-      "edgeToEdgeEnabled": true,
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
@@ -51,6 +49,9 @@
     "plugins": [
       "expo-router",
       "expo-localization",
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser",
       [
         "expo-location",
         {

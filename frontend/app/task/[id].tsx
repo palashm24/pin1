@@ -291,7 +291,7 @@ export default function TaskDetail() {
         <Text style={s.appealTitle}>
           {st === 'pending' ? 'APPEAL PENDING REVIEW' : st === 'approved' ? 'APPEAL APPROVED' : 'APPEAL DENIED'}
         </Text>
-        <Text style={s.muted}>"{r.appeal.reason}"</Text>
+        <Text style={s.muted}>“{r.appeal.reason}”</Text>
         {st === 'pending' ? (
           <Text style={[s.muted, { marginTop: 6 }]}>Recorded for manual review — no guarantee of reversal.</Text>
         ) : (
@@ -323,7 +323,7 @@ export default function TaskDetail() {
               <Ionicons name={r.media_type === 'video' ? 'videocam' : 'camera'} size={48} color={C.primary} />
               <Text style={{ color: C.text, fontWeight: '900', letterSpacing: 1, marginTop: 6 }}>{r.media_type.toUpperCase()} · +{r.reward} CR</Text>
             </View>
-            {r.note ? <Text style={s.note}>"{r.note}"</Text> : null}
+            {r.note ? <Text style={s.note}>“{r.note}”</Text> : null}
             <TouchableOpacity testID="accept-incoming-task" style={s.acceptBtn} onPress={accept}>
               <Text style={s.acceptText}>ACCEPT TASK</Text>
             </TouchableOpacity>
@@ -398,7 +398,7 @@ export default function TaskDetail() {
             {r.note ? (
               <View style={s.noteRecap}>
                 <Ionicons name="document-text" size={14} color={C.textMuted} />
-                <Text style={s.noteRecapText}>You asked: "{r.note}"</Text>
+                <Text style={s.noteRecapText}>You asked: “{r.note}”</Text>
               </View>
             ) : null}
 
@@ -493,11 +493,11 @@ export default function TaskDetail() {
               <Ionicons name="image" size={40} color={C.textMuted} />
               <Text style={s.h2}>DELIVERY QUALITY ISSUE</Text>
               {isSource ? (
-                <Text style={s.muted}>The delivered media didn't pass our quality check. Your credits were fully refunded automatically — no action needed.</Text>
+                <Text style={s.muted}>The delivered media didn’t pass our quality check. Your credits were fully refunded automatically — no action needed.</Text>
               ) : isReceiver ? (
-                <Text style={s.muted}>Your media didn't meet our quality guidelines and could not be delivered. No penalty was applied — please retake with better lighting/focus next time.</Text>
+                <Text style={s.muted}>Your media didn’t meet our quality guidelines and could not be delivered. No penalty was applied — please retake with better lighting/focus next time.</Text>
               ) : (
-                <Text style={s.muted}>This task's delivery had a quality issue.</Text>
+                <Text style={s.muted}>This task’s delivery had a quality issue.</Text>
               )}
             </View>
             {renderAppeal()}

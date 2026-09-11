@@ -175,51 +175,51 @@ export default function Camera() {
 
   return (
     <View style={s.container}>
-      <CameraView ref={camRef} style={s.camera} mode={type === 'video' ? 'video' : 'picture'}>
-        <View style={s.topBar}>
-          <TouchableOpacity onPress={() => router.back()}>
-            <Ionicons name="close" size={28} color="#FFFFFF" />
+      <CameraView ref={camRef} style={s.camera} mode={type === 'video' ? 'video' : 'picture'} />
+
+      <View style={s.topBar}>
+        <TouchableOpacity onPress={() => router.back()}>
+          <Ionicons name="close" size={28} color="#FFFFFF" />
+        </TouchableOpacity>
+        {recording && (
+          <View style={s.recPill}>
+            <View style={s.recDot} />
+            <Text style={s.recText}>REC · {15 - timer}s</Text>
+          </View>
+        )}
+        <View style={{ width: 28 }} />
+      </View>
+
+      <View style={s.watermark}><Text style={s.watermarkText}>pin1 · LIVE</Text></View>
+
+      <View style={s.bottomBar}>
+        {type === 'photo' ? (
+          <TouchableOpacity testID="capture-photo-button" style={s.shutter} onPress={takePhoto}>
+            <View style={s.shutterInner} />
           </TouchableOpacity>
-          {recording && (
-            <View style={s.recPill}>
-              <View style={s.recDot} />
-              <Text style={s.recText}>REC · {15 - timer}s</Text>
-            </View>
-          )}
-          <View style={{ width: 28 }} />
-        </View>
-
-        <View style={s.watermark}><Text style={s.watermarkText}>pin1 · LIVE</Text></View>
-
-        <View style={s.bottomBar}>
-          {type === 'photo' ? (
-            <TouchableOpacity testID="capture-photo-button" style={s.shutter} onPress={takePhoto}>
-              <View style={s.shutterInner} />
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              testID="capture-video-button"
-              style={[s.shutter, recording && { borderColor: C.danger }]}
-              onPress={recording ? stopRec : startRec}
-            >
-              <View style={[s.shutterInner, { backgroundColor: recording ? C.danger : '#fff', borderRadius: recording ? 8 : 999 }]} />
-            </TouchableOpacity>
-          )}
-          <Text style={s.hint}>{type === 'video' ? 'Max 15s · Hold steady' : 'TAP TO CAPTURE'}</Text>
-        </View>
-      </CameraView>
+        ) : (
+          <TouchableOpacity
+            testID="capture-video-button"
+            style={[s.shutter, recording && { borderColor: C.danger }]}
+            onPress={recording ? stopRec : startRec}
+          >
+            <View style={[s.shutterInner, { backgroundColor: recording ? C.danger : '#fff', borderRadius: recording ? 8 : 999 }]} />
+          </TouchableOpacity>
+        )}
+        <Text style={s.hint}>{type === 'video' ? 'Max 15s · Hold steady' : 'TAP TO CAPTURE'}</Text>
+      </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
-  camera: { flex: 1, justifyContent: 'space-between' },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, paddingTop: 60 },
+  camera: { ...StyleSheet.absoluteFillObject },
+  topBar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, paddingTop: 60 },
   recPill: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.6)', padding: 8, borderRadius: 999 },
   recDot: { width: 8, height: 8, backgroundColor: C.danger, borderRadius: 999 },
   recText: { color: C.danger, fontWeight: '900', letterSpacing: 1 },
-  bottomBar: { alignItems: 'center', paddingBottom: 50 },
+  bottomBar: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center', paddingBottom: 50 },
   shutter: { width: 80, height: 80, borderRadius: 999, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   shutterInner: { width: 60, height: 60, backgroundColor: '#fff', borderRadius: 999 },
   hint: { color: '#fff', marginTop: 12, letterSpacing: 1, fontSize: 11, fontWeight: '700' },
